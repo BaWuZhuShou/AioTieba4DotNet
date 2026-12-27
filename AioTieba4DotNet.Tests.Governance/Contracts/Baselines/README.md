@@ -1,6 +1,6 @@
 # 公开 API 元数据基线
 
-`public-api.txt` 是内部架构重构前的固定预期。`PublicApiBaselineContractTests` 只读取嵌入资源并比较，不写入、不自动接受差异。
+[public-api.txt](public-api.txt) 是内部架构重构前的固定预期。[PublicApiBaselineContractTests](../PublicApiBaselineContractTests.cs) 只读取嵌入资源并比较，不写入、不自动接受差异。当前格式化与按目标加载分别见 [PublicApiSnapshot](../PublicApiSnapshot.cs) 和 [TargetApiSnapshot](../TargetApiSnapshot.cs)。
 
 ## 当前复核步骤
 
@@ -18,10 +18,10 @@ Governance 构建时通过 `GetTargetPath` 取得当前配置下库的两个实�
 
 `BothLibraryTargetsMatchApprovedApi` 在独立的可卸载上下文中分别核对 `net10.0` 和 `net11.0` 的程序集位置、名称、构建配置与目标框架，再将各自的公开元数据逐行对照同一份 1,318 行基线。测试只运行在 `net11.0` 上，结果仅证明双目标元数据一致，不能据此判断 .NET 10 运行时行为。
 
-## 首次来源
+## 历史记录 · 首次来源
 
 - 产品源码提交：`b9a86af79cf94db6d7f33abe8bd1e04e41f63678`。
-- SDK：`10.0.201`，沿用仓库 `global.json`，未调整 pin。
+- 首次生成使用当时 `global.json` 指定的 SDK `10.0.201`。当前复核使用仓库现行 .NET 11 SDK。
 - 构建：`dotnet restore AioTieba4DotNet.sln --locked-mode`，然后 `dotnet build AioTieba4DotNet.sln --configuration Release --no-restore`。
 - 原始产品 DLL SHA-256：`cb074149d844004e1959936d9a9a51e804a59540d7d0aa2bc0d675dd903fd5eb`。首次生成读取已保留的原始 DLL 副本，生成时产品目录相对该提交无差异。
 - 初始快照：163 个类型，137 个构造器，340 个普通方法／运算符，593 个属性／索引器，85 个字段／枚举项，共 1,318 行；原产品没有公开事件。格式化器另有事件测试夹具。
@@ -47,7 +47,7 @@ SDK、时间、机器路径、程序集文件散列不属于稳定文本。这�
 
 ## 历史记录 · 首次生成候选文本
 
-以下保留首次生成时的 SDK、目录结构和临时工具用法。当时 Governance 输出位于 `net10.0`，当前复核使用本文开头的命令。内部重构阶段不得用新产物重写原始预期。下面的历史命令只生成 `/tmp` 候选文件，最后的 `diff` 非零代表有差异，需要人工评审。
+以下保留首次生成时的 SDK、目录结构和临时工具用法。当时 Governance 输出位于 `net10.0`。当前测试宿主位于 `net11.0`，复核请使用[当前复核步骤](#当前复核步骤)，无需运行历史工具。内部重构阶段不得用新产物重写原始预期。下面的历史命令只生成 `/tmp` 候选文件，最后的 `diff` 非零代表有差异，需要人工评审。
 
 ```bash
 snapshot_repo="$PWD"

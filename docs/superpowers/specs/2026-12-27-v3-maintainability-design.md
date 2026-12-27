@@ -2,6 +2,8 @@
 
 调研基线为 2026-12-27 的 `d0c25b7fd828535904a6c58c7a8aae3b2376247b`。本文记录设计和验收边界。正文中“现状”描述该提交，“建议”描述待实施的改动。执行进度只记在后续实施计划中。
 
+仓库内链接指向现行维护位置。要核对实施前的原文或旧路径，先用 `git ls-tree -r --name-only d9cc112` 查找文件，再用 `git show d9cc112:旧路径` 读取。例如 `git show d9cc112:AioTieba4DotNet/Protocols/MessagesProtocol.cs`。调研基线可将提交号换为 `d0c25b7`。
+
 ## 决策摘要
 
 目标是让维护者能够从一个业务入口找到修改点，在没有账号和真实网络的环境下验证正常、失败与取消路径，再按需要选择在线场景。用户选择了 **A，按业务逐步收拢职责和测试**，优先考虑长期持续迭代。下文的目录名、内部类型名和工具选择均为设计建议。
@@ -45,13 +47,13 @@
 | 证据与复核入口 | 设计影响 |
 | --- | --- |
 | [客户端组装](../../../AioTieba4DotNet/Clients/TiebaClientComposition.cs#L32) 按客户端创建会话、调度器、吧缓存和六个模块。[Thread 与 User 的架构测试](../../../AioTieba4DotNet.Tests.Governance/Contracts/ForumLookupArchitectureContractTests.cs) 已保护窄查询接口 | 保留组合入口，把可复用的依赖约束推广至消息与吧务 |
-| [MessagesProtocol](../../../AioTieba4DotNet/Protocols/MessagesProtocol.cs#L27) 接收包含 30 个方法的 [IUserProtocol](../../../AioTieba4DotNet/Protocols/IUserProtocol.cs)，只调用其中 3 个不同签名。还持有游标并编排私信和吧群发送 | 先拆出用户查询和发送流程，以真实需求决定接口大小 |
-| [ForumProtocol](../../../AioTieba4DotNet/Protocols/ForumProtocol.cs) 的 686 行同时处理身份、签到、图片、搜索、统计和关注，长文件之中有不同的前置条件 | 按用例归属拆解。保留依赖查询与认证的先后顺序，避免单纯按行数拆文件 |
+| [MessagesProtocol](../../../AioTieba4DotNet/Protocols/Messages/MessagesProtocol.cs) 接收包含 30 个方法的 [IUserProtocol](../../../AioTieba4DotNet/Protocols/IUserProtocol.cs)，只调用其中 3 个不同签名。还持有游标并编排私信和吧群发送 | 先拆出用户查询和发送流程，以真实需求决定接口大小 |
+| [ForumProtocol](../../../AioTieba4DotNet/Protocols/Forums/ForumProtocol.cs) 的 686 行同时处理身份、签到、图片、搜索、统计和关注，长文件之中有不同的前置条件 | 按用例归属拆解。保留依赖查询与认证的先后顺序，避免单纯按行数拆文件 |
 | [ContentMapper](../../../AioTieba4DotNet/Internal/Mapping/Models/Contents/ContentMapper.cs) 的 5 个重载共 724 行。前 3 个重载每次构造数组键字典和闭包，逐片段查找处理函数 | 分离输入差异与公共收集过程，用清楚的分支表达片段分类。性能收益需要测量 |
-| [WebSocket 关闭流程](../../../AioTieba4DotNet/Transport/WebSockets/TiebaWebSocketEngine.cs#L385) 在异步方法中同步等待后台任务。[HTTP 超时样例](../../../AioTieba4DotNet.Tests.Governance/Contracts/RetainedTransportParitySupport.cs#L235) 使用 1 ms 超时和 50 ms 延迟 | 用可控任务和时间验证取消、退出和失败聚合，不宣称已复现死锁或不稳定失败 |
-| [场景发现](../../../AioTieba4DotNet.Tests.Governance/Contracts/DiscoverableOnlineTestApiCategoryContract.cs#L36) 按路径加载 Online DLL。[结构检查](../../../AioTieba4DotNet.Tests.Governance/Contracts/OnlineProjectLayoutContractTests.cs) 依赖具体 XML 拼写，[风格检查](../../../AioTieba4DotNet.Tests.Governance/Contracts/OnlineStyleContractTests.cs) 按文本扫描，部分目录排除只识别反斜杠 | 建立实际构建依赖，尽量验证求值结果和可发现行为，补 Linux 与 Windows 路径用例 |
+| [WebSocket 关闭流程](../../../AioTieba4DotNet/Transport/WebSockets/TiebaWebSocketEngine.cs#L385) 在异步方法中同步等待后台任务。[HTTP 超时样例](../../../AioTieba4DotNet.Tests.Governance/Contracts/RetainedTransportParitySupport.cs#L236) 使用 1 ms 超时和 50 ms 延迟 | 用可控任务和时间验证取消、退出和失败聚合，不宣称已复现死锁或不稳定失败 |
+| [场景发现](../../../AioTieba4DotNet.Tests.Governance/Contracts/DiscoverableOnlineTestApiCategoryContract.cs#L35) 按路径加载 Online DLL。[结构检查](../../../AioTieba4DotNet.Tests.Governance/Contracts/OnlineProjectLayoutContractTests.cs) 依赖具体 XML 拼写，[风格检查](../../../AioTieba4DotNet.Tests.Governance/Contracts/OnlineStyleContractTests.cs) 按文本扫描，部分目录排除只识别反斜杠 | 建立实际构建依赖，尽量验证求值结果和可发现行为，补 Linux 与 Windows 路径用例 |
 | [在线论坛扩展场景](../../../AioTieba4DotNet.Tests.Online/Tiers/Safe/Features/ForumExtensions/Scenarios/ForumExtensionsScenarioTests.cs) 的 1,204 行混合查询、图片、关系写入、资源准备与清理 | 分开只读和变更场景。共享验证和资源助手，单个测试独立持有恢复操作 |
-| [覆盖阈值](../../../Directory.Build.targets#L11) 声明行和分支总计 100%，[集中版本](../../../Directory.Packages.props#L8) 列有 Coverlet。两个测试项目求值后的包引用与还原资产均没有 Coverlet，且没有项目引用生成器进行测试 | 目标尚无可核验的仓库总计报告。避免把用例通过解释成满足覆盖阈值 |
+| [覆盖阈值](../../../Directory.Build.targets) 声明行和分支总计 100%，[集中版本](../../../Directory.Packages.props) 列有 Coverlet。两个测试项目求值后的包引用与还原资产均没有 Coverlet，且没有项目引用生成器进行测试 | 目标尚无可核验的仓库总计报告。避免把用例通过解释成满足覆盖阈值 |
 | [库指南](../../../AioTieba4DotNet/AGENTS.md)与[Junie 指南](../../../.junie/guidelines.md)仍指向不存在的 `Client.cs`。4 个生成文件实际位于 `GetForumDetail/protobuf` 和 `Profile/protobuf` | 以真实文件和任务命令重写指南，覆盖两种目录大小写。区分公开 `client.Client` 与历史文件名 |
 
 ### 1.3 最新 Python 源码与已有 C# 行为
@@ -60,7 +62,7 @@
 
 对比 v4.6.4 至新快照，按 Python 语法树核对公开方法，新增 20 个、移除 4 个、同名签名变化 18 个。这些数字描述上游变化，不能用来估算需要新增的 C# 接口数。例如 `get_recover_info` 在当前 C# 有两个重载，`add_post` 虽从上游移除仍受 v3 支持。对齐新基线不自动引入全局搜索、批量恢复、吧群管理或传输策略变化，不能据此删除现有入口。
 
-对照新基线的 [Python 主题实现](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_threads/_classdef.py#L105-L124)、[楼层实现](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_posts/_classdef.py#L180-L204)与 [C# 主题转换](../../../AioTieba4DotNet/Internal/Mapping/Models/Contents/ContentMapper.cs#L191)，可以静态确认以下情况。旧版 v4.6.4 已存在这一分类差异。这里抽查代表路径，未逐一重验全部上游请求。
+对照新基线的 [Python 主题实现](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_threads/_classdef.py#L105-L124)、[楼层实现](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_posts/_classdef.py#L180-L204)与 [C# 主题转换](../../../AioTieba4DotNet/Internal/Mapping/Models/Contents/ContentMapper.cs#L22)，可以静态确认以下情况。旧版 v4.6.4 已存在这一分类差异。这里抽查代表路径，未逐一重验全部上游请求。
 
 | 主题首帖输入 | 当前 C# 主分类 | 固定上游主分类 | 需要核对的使用者结果 |
 | --- | --- | --- | --- |
@@ -107,7 +109,7 @@ AioTieba4DotNet/
 
 ### 2.1 消息作为第一条业务样例
 
-1. [用户协议](../../../AioTieba4DotNet/Protocols/UserProtocol.cs) 由同一个实例实现内部消息查询接口。该接口仅包含 `GetPanelInfoAsync(string, …)`、`GetSelfInfoAsync(…)` 和 `GetProfileAsync(int, …)`。用窄接口接收这个实例，保留用户模块自身的完整协议。
+1. [用户协议](../../../AioTieba4DotNet/Protocols/Users/UserProtocol.cs) 由同一个实例实现内部消息查询接口。该接口仅包含 `GetPanelInfoAsync(string, …)`、`GetSelfInfoAsync(…)` 和 `GetProfileAsync(int, …)`。用窄接口接收这个实例，保留用户模块自身的完整协议。
 2. 私信按 ID 与按名称两条入口保持原顺序。名称先解析，随后复用 ID 发送流程。群消息读取、私信发送、已读使用**同一客户端的同一游标**。保留初始化失败后可重试、发送成功后更新、无群时返回空集合及回执类型限制。用屏障验证并发初始化和取消。没有充分证据前不改变重复发送或游标推进规则。
 3. 吧群发送拆出独立的编排单元。保留本人资料、吧等级、提及用户、必要的标识同步、发送的先后关系。资料缺失时现有第二次查询属于可观察行为。将长委托中的业务参数聚合为内部请求值，取消令牌独立传递，含账户或正文的类型不自动输出字段。发送失败按原异常传播，不做隐式补发。
 4. [吧群发送器](../../../AioTieba4DotNet/Transport/Chatrooms/BlcpChatroomSender.cs) 只分离可独立验证的消息构造、帧读写和连接流程。时间和非确定输入从边界提供，测试用固定样例，不建立真实连接。协议算法、字段及传输模式不随目录调整变化。
@@ -119,7 +121,7 @@ AioTieba4DotNet/
 | Forums | 保留同一客户端共享的身份解析与双向缓存。将媒体 URL 规则、查询和关系写入分开。覆盖命中、冷启动、空名、输入与响应 ID 不同、失败不回填 |
 | Threads | 读取与写入分组。HTTP 与 WebSocket 复用同一打包逻辑，验证分页、回复选项、空载荷、服务错误及点赞撤销的标志组合 |
 | Users | 资料读取、本人信息合并、社交关系分开。保留不同资料来源的字段优先级、缺省行为和名称与 ID 重载 |
-| Admins | 只依赖带操作上下文的吧 ID 解析能力。保留 [管理路径](../../../AioTieba4DotNet/Protocols/ForumIdentityResolver.cs#L57) 的缓存未命中、认证准备、查询、执行顺序，不借普通查询绕过前置条件 |
+| Admins | 只依赖带操作上下文的吧 ID 解析能力。保留 [管理路径](../../../AioTieba4DotNet/Protocols/Forums/ForumIdentityResolver.cs#L57) 的缓存未命中、认证准备、查询、执行顺序，不借普通查询绕过前置条件 |
 | Client | 只处理连接预热、ZId 初始化和同步。消息解析和游标仍由 Messages 负责，不另建重复服务 |
 
 共用参数校验只合并异常类型、参数名、实际值、信息和调用时机均等价的分支。保留分页上限、批量 ID、时间区间、鉴权先后等领域差异。尤其要验证调用时同步抛出与等待任务时抛出的区别，不能机械删除所有 `async` 和 `await`。
@@ -147,7 +149,7 @@ AioTieba4DotNet/
 | 两个目标共享的库代码 | [C# 14](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14) 及更早的稳定语法。使用模式匹配、目标明确的集合表达式、只读内部值对象、已有的文件范围命名空间 | 不设 `LangVersion=latest` 或 `preview`。不为使用新语法复制两套业务代码 |
 | 属性和构造 | 仅供单一属性使用的普通校验字段可改 `field`。轻量内部依赖可用主构造函数，基类保存的依赖由派生类复用 | [TiebaOptions](../../../AioTieba4DotNet/Contracts/TiebaOptions.cs) 的三个入口共用同一份超时状态，保留显式字段。锁、`volatile`、跨成员共享状态及公开构造可见性不能机械改写 |
 | 集合、扩展与异步 | 纯转换可用 `ReadOnlySpan<T>`，检查新重载绑定与异步跨越。短同步临界区可使用专用 [System.Threading.Lock](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock) | 异步互斥仍用 `SemaphoreSlim.WaitAsync`。不改公开扩展入口、DTO 可变性、序列化契约或 `Task` 返回值来追求形式统一 |
-| 生成器、测试和确需专用实现的 `net11.0` 代码 | [C# 15](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15) 的集合构造参数适合显式指定比较器。[场景发现代码](../../../AioTieba4DotNet.Tests.Governance/Contracts/DiscoverableOnlineTestApiCategoryContract.cs#L124) 已使用 `[with(StringComparer.Ordinal)]` | 只在确需穷举不同结果且有实际简化时考虑 `union` 或 `closed`。常规生成成功与退出码保留简单结果类型。无新收益时不加条件编译 |
+| 生成器、测试和确需专用实现的 `net11.0` 代码 | [C# 15](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15) 的集合构造参数适合显式指定比较器。[场景发现代码](../../../AioTieba4DotNet.Tests.Governance/Contracts/DiscoverableOnlineTestApiCategoryContract.cs#L108) 已使用 `[with(StringComparer.Ordinal)]` | 只在确需穷举不同结果且有实际简化时考虑 `union` 或 `closed`。常规生成成功与退出码保留简单结果类型。无新收益时不加条件编译 |
 | Protobuf 派生文件 | 仅由生成器输出 | 不手改，不统一格式，不作为代码风格或手写代码覆盖目标 |
 
 现有 [编辑器规则](../../../.editorconfig) 适用于手写代码。小写 `protobuf/` 也应显式按生成文件处理，统一生成器、格式化、分析器、覆盖与 CodeQL 的范围。保留根级 NuGet 集中版本、锁文件和 Release 溢出检查、XML 输出。测试项目的可空上下文逐项目核对后再统一，避免一轮全库改换行符和编码。
@@ -195,7 +197,7 @@ AioTieba4DotNet.Tests.Online/
 
 - **Governance 完全离线。** 先移走两条真实 WebSocket 测试，后解除 `.Contracts.` 命名空间筛选依赖，再迁移行为用例。保留 Governance 中验证 Safe 规则的离线用例。不能简单排除 `Tier:Safe`。同一业务的样例与替身优先和用例放在一起，只有多处复用且含义相同才上移。
 - **Platform 提供测试能力。** 不承载产品断言。保留同一套环境和补偿机制，不在库中增加测试开关。将仓库寻址、配置解析、场景标签、权限和补偿分开验证。生产项目不依赖测试程序集。
-- **Online 只做真实场景。** 将 [两条现有用例](../../../AioTieba4DotNet.Tests.Governance/Contracts/ThreadWebSocketOnlineContractTests.cs) 移到 `Tiers/Safe/Features/ThreadRead/Scenarios/`，保留专用资源要求、原有跳过条件和零 HTTP 回退断言。由公开的 [TiebaClientFactory](../../../AioTieba4DotNet/Clients/TiebaClientFactory.cs) 注入带计数阻断处理器的命名 HTTP 客户端，以 `WebSocketOnly` 调用 `Threads`，只要命中 `get_threads` 或 `get_posts` 对应的 HTTP 请求就计数并使验证失败，包括发现主题和异常路径。保留其他必要的前置请求，分别验证两个目标端点，避免误伤连接初始化。无需向 Online 公开产品内部类型。
+- **Online 只做真实场景。** 将 [两条现有用例](../../../AioTieba4DotNet.Tests.Online/Tiers/Safe/Features/ThreadRead/Scenarios/ThreadWebSocketScenarioTests.cs) 移到 `Tiers/Safe/Features/ThreadRead/Scenarios/`，保留专用资源要求、原有跳过条件和零 HTTP 回退断言。由公开的 [TiebaClientFactory](../../../AioTieba4DotNet/Clients/TiebaClientFactory.cs) 注入带计数阻断处理器的命名 HTTP 客户端，以 `WebSocketOnly` 调用 `Threads`，只要命中 `get_threads` 或 `get_posts` 对应的 HTTP 请求就计数并使验证失败，包括发现主题和异常路径。保留其他必要的前置请求，分别验证两个目标端点，避免误伤连接初始化。无需向 Online 公开产品内部类型。
 - **发现数量与覆盖分类分开。** 两条用例分别标注 `Api:Threads.GetThreadsAsync`、`Api:Threads.GetPostsAsync`，保持原有 `Tier:Safe` 和功能分类。若没有其他增删，发现数量应从 Safe 87、Restricted 24 变成 89、24。已有同名标签的重载不重复增加矩阵行。发现检查允许同一接口有多个独立场景，但每个稳定标签都能查到用例。受限、暂缓和仅离线行不得混入宣传示例。
 - **场景相互独立。** 继续使用 [MSTest 串行控制](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-mstest-writing-tests-controlling-execution)。把混合读取、关系变更和媒体的类按资源与权限拆分。测试自己核验初始状态、申请资源、登记逆向操作、在客户端释放前清理，并输出脱敏审计。清理失败或遗留未处理资源必须使该用例失败，不影响其他独立用例。明确私信补偿通知不会删除原消息，推荐配额不能返还。
 

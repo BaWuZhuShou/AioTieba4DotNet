@@ -317,7 +317,7 @@ using var client2 = factory.CreateClient(new TiebaOptions
 
 ## 9. 参考文档
 
-- [README](../README.md)
+- [README](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/README.md)
 - [modules.md](./reference/modules.md)
 - [advanced.md](./guide/advanced.md)
 - [release-notes-v2.md](./release-notes-v2.md)

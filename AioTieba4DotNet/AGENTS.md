@@ -1,98 +1,28 @@
-# AioTieba4DotNet Library Guide
+# 库维护指南
 
-## OVERVIEW
+这里实现六个公开模块，共用一个客户端会话和操作调度器。
 
-This directory contains the v3 library for .NET 10 and .NET 11. Public callers come in through `TiebaClient`, `ITiebaClient`,
-`AddAioTiebaClient(...)`, and `ITiebaClientFactory`, then work through six public modules: `Forums`, `Threads`, `Users`,
-`Admins`, `Messages`, and `Client`.
+## 适用工作
 
-## STRUCTURE
+修改构造、依赖注入、业务调用、协议映射或传输时，先从[公开入口](Clients/ITiebaClient.cs)和[对齐台账](../docs/related/parity.md)核对调用方约定与请求语义。
 
-```text
-AioTieba4DotNet/
-├── Clients/          # direct client entrypoints and internal composition helpers
-├── Contracts/        # public module contracts, options, enums
-├── Api/              # internal low-level endpoints, protobuf assets, request families
-├── Attributes/       # reserved for runtime-consumed metadata only; do not reintroduce parity/auth marker attributes
-├── Exceptions/       # public exception types stored in-folder, exposed from root namespace
-├── Internal/         # internal helpers and protocol-to-model mapping glue
-├── Models/           # public DTOs and enums
-├── Modules/          # public business facades over internal protocols and APIs
-├── Protocols/        # internal orchestration between modules, session, and transport
-├── Session/          # internal auth and lifecycle state
-├── Transport/        # internal HTTP, WebSocket, and message transport machinery
-├── DependencyInjection.cs
-└── GlobalUsings.cs
-```
+## 先读文件
 
-## PUBLIC SURFACE BASELINE
+- [直接构造](Clients/TiebaClient.cs)、[DI 注册](DependencyInjection.cs)与[工厂](Clients/TiebaClientFactory.cs)汇入 [TiebaClientComposition](Clients/TiebaClientComposition.cs)。沿 [Contracts](Contracts/) 中的模块接口到 [Modules](Modules/) 找参数和转发，再按模块名进入 [Protocols](Protocols/) 的 `Forums`、`Threads`、`Users`、`Admins`、`Messages` 或 `Client`。
+- 查吧时，沿 [IForumModule](Contracts/IForumModule.cs) → [ForumModule](Modules/ForumModule.cs) → [ForumProtocol.GetForumAsync](Protocols/Forums/ForumProtocol.cs) → [GetForum](Api/GetForum/GetForum.cs) → [ForumMapper](Internal/Mapping/Models/Forums/ForumMapper.cs) 检查字段、返回值和吧缓存回填。
+- 改私信时，沿 [IMessagesModule](Contracts/IMessagesModule.cs) → [MessagesModule](Modules/MessagesModule.cs) → [MessagesProtocol](Protocols/Messages/MessagesProtocol.cs) → [PrivateMessageFlow](Protocols/Messages/PrivateMessageFlow.cs) → [SendMsg](Api/SendMsg/SendMsg.cs) 查发送顺序。游标由 [MessageCursorStore](Protocols/Messages/MessageCursorStore.cs) 持有。消息读写、已读和推送解析归 `client.Messages`。`client.Client` 是[生命周期模块](Contracts/IClientModule.cs)，只管 WebSocket 预热、ZId 初始化与标识同步。
 
-- v3 targets `net10.0` and `net11.0` with the same public API. Shared code must compile on both targets. Only use features that require C# 15 or .NET 11 in the `net11.0` implementation.
-- Public entrypoints remain `TiebaClient`, `ITiebaClient`, `AddAioTiebaClient(...)`, `ITiebaClientFactory`, and
-  `TiebaClientFactory`.
-- Public module families are `Forums`, `Threads`, `Users`, `Admins`, `Messages`, and `Client`.
-- `client.Messages` owns message reads, message sends, read-state updates, and push parsing.
-- `client.Client` stays limited to lifecycle helpers such as websocket initialization, z-id initialization, and sync.
-- `Client.cs` is a retained compatibility facade. Do not add new feature work there unless the task is explicitly about
-  compatibility.
+## 修改边界
 
-## WHERE TO LOOK
+- 每个客户端独立持有[会话](Session/)、吧缓存和消息游标。保留锁、成功回填顺序及同步 `Dispose()`，不释放外借资源。DI 命名处理器的 [Cookie 边界](../docs/guide/advanced.md#多账户策略)另行核对。
+- 跨模块按需依赖 `IForumIdentityResolver`、`IForumCategoryResolver`、`IAdminForumLookup` 或 `IMessageUserQueries`。管理操作查吧 ID 未命中时，先准备认证再查询。见[查询行为测试](../AioTieba4DotNet.Tests.Governance/Behavior/Forums/ForumLookupBehaviorContractTests.cs)。
+- [调度器](Transport/TiebaOperationDispatcher.cs)按能力检查认证与 TBS。保留调用方取消令牌，只在既有后台任务观察处归并预期取消。`Auto` 下优先 WebSocket 的操作仅在链路不可用且有 HTTP 路径时回退，取消和业务错误不触发回退。`WebSocketOnly` 不回退。[HTTP 重试](Transport/Http/TiebaHttpExecutionPolicy.cs)限已允许的读取，写入不补发。
+- [Api](Api/) 内部请求复用传输、解析和响应释放逻辑，核对 `CommonReq`。转换留在 [Internal/Mapping](Internal/Mapping/)，相同语义复用 [Models](Models/) 中以属性公开的 DTO。共享代码限 C# 14，C# 15 仅用于确需区分的 `net11.0` 实现，无预览语法。
 
-| Task                            | Location                                                                                                                  | Notes                                                                                                                |
-|---------------------------------|---------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| DI and composition              | `DependencyInjection.cs`, `Clients/TiebaClient*.cs`                                                                       | Direct, DI, and factory entrypoints should converge on the same composition behavior                                 |
-| Public module behavior          | `Modules/*.cs`, `Contracts/*.cs`                                                                                          | Public business surface and public contract shape                                                                    |
-| Low-level request families      | `Api/<Feature>/`                                                                                                          | Keep family names and semantics aligned with upstream `aiotieba`                                                     |
-| Shared request plumbing         | `Api/JsonApiBase.cs`, `Transport/TiebaOperationDispatcher.cs`, `Transport/ITiebaHttpCore.cs`, `Transport/ITiebaWsCore.cs` | Reuse the current transport, parsing, and dispatcher seams instead of reintroducing superseded request-base patterns |
-| Public models                   | `Models/**`                                                                                                               | Keep consumer-facing models protocol-agnostic                                                                        |
-| Session and transport internals | `Session/**`, `Transport/**`, `Protocols/**`, `Internal/**`                                                               | Internal only; do not leak these into the public contract                                                            |
-| Generated protobuf outputs      | `Api/Protobuf/*.cs`, `Api/*/Protobuf/*.cs`                                                                                | Generated code, never hand-edit                                                                                      |
+## 最小验证
 
-## CONVENTIONS
+先按[离线测试说明](../AioTieba4DotNet.Tests.Governance/README.md)跑对应行为组，例如 [MessageCursorTests](../AioTieba4DotNet.Tests.Governance/Behavior/Messages/MessageCursorTests.cs) 和 [PrivateMessageFlowTests](../AioTieba4DotNet.Tests.Governance/Behavior/Messages/PrivateMessageFlowTests.cs)。再构建双目标，运行完整 Governance 复核公开快照。用法变化同步[用户文档与技能示例](../docs/AGENTS.md)。
 
-- Keep the approved consumer-facing surface at the root `AioTieba4DotNet` namespace plus `Contracts/*` and `Models/*`.
-  Folder placement does not automatically mean a consumer-facing namespace.
-- Keep low-level `Api/*` classes `internal`. Public callers should reach behavior through modules and contracts, not by
-  constructing request classes.
-- 跨协议吧信息查询通过 `IForumIdentityResolver` / `IForumCategoryResolver` 协作。Thread/User 不依赖完整 `IForumProtocol`。身份服务和缓存由统一组合根按客户端创建，认证与缓存回填顺序见[吧信息查询行为契约测试](../AioTieba4DotNet.Tests.Governance/Contracts/ForumLookupBehaviorContractTests.cs)。
-- Mirror upstream `aiotieba` request semantics, naming, packing, parsing, and observable behavior as closely as the C#
-  contract allows.
-- Maintain parity scope, internal implementation mapping, and auth notes in `../docs/related/parity.md` instead of split code attributes or a separate mapping file.
-- Do not add source-only parity/auth marker attributes; authenticated API discoverability lives in request/session code plus `../docs/related/parity.md`.
-- When upstream protocol compatibility depends on legacy or weak hash algorithms, preserve the required algorithm and keep the compatibility story explicit. Prefer narrow method-level suppressions with clear compatibility justifications over broad type-level suppressions or fake algorithm swaps done only to satisfy static analysis.
-- Reuse the existing base classes and `HttpCore.Send*Async` helpers instead of reimplementing transport selection,
-  parsing, or response disposal.
-- Prefer protobuf-backed implementations where upstream supports them, and keep `CommonReq` packing aligned with the
-  upstream family.
-- Keep protobuf transport and generated types out of the public DTO contract. Public models belong under `Models/**`;
-  protocol-to-model conversion belongs under internal mapping code.
-- Prefer shared public DTOs for the same consumer-facing concept across parallel endpoints. Only split public DTO types
-  when the endpoint semantics materially differ, and expose public DTO members as properties rather than public fields.
-- If `.proto` files change, rerun `ProtoGenerator`. Do not patch generated `*.cs` outputs by hand.
+## 禁止事项
 
-## ANTI-PATTERNS
-
-- Exposing `Api/*`, transport internals, or generated protobuf types as the public product surface.
-- Inventing request parameters or business logic that upstream `aiotieba` does not have unless a task explicitly
-  requires a product-level deviation.
-- Broad compatibility suppressions on whole types when only a few methods need them, or swapping protocol-required hash algorithms just to silence static analysis.
-- Spreading message read or push behavior back into `client.Client` now that `Messages` is the public home for that
-  family.
-- Treating compatibility cleanup tasks as license to remove supported compatibility entrypoints before docs, parity, and
-  release notes say the removal is part of the active v3 contract.
-
-## TESTING LINKS
-
-- Shared runtime support, environment templates, repo-path helpers, execution bases, and support utilities live in `../AioTieba4DotNet.Tests.Platform/`.
-- [Online](../AioTieba4DotNet.Tests.Online/README.md) runs independent MSTest scenarios serially. Select `Tier:Safe` or `Tier:Restricted` and add an `Api:*` filter when targeting a specific API.
-- [Governance](../AioTieba4DotNet.Tests.Governance/README.md) checks topology, environment, cleanup, and public API contracts. Use its offline filter to exclude the two live WebSocket tests.
-
-## NOTES
-
-- If library work changes durable cross-cutting policy, also sync `.junie/guidelines.md`.
-- If library work changes user-visible behavior, ensure the docs contract stays aligned with `README.md`, the task
-  guides under `docs/how-to/`, `docs/index.md`, `docs/guide/getting-started.md`, `docs/reference/modules.md`,
-  `docs/guide/advanced.md`, `docs/guide/troubleshooting.md`, release notes, migration notes, and
-  `docs/related/parity.md`.
-- If library work changes public usage patterns, install identity, or the consumer-facing module surface, also keep the
-  exported skill package under `../skills/aiotieba4dotnet/` aligned, including `SKILL.md` and `references/`.
+不暴露请求、传输或生成类型，不手改生成文件，协议修改走[生成器](../ProtoGenerator/AGENTS.md)。保留协议要求的兼容算法，确需抑制诊断时限定到相关方法并说明缘由。

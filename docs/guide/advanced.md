@@ -61,7 +61,11 @@ builder.Services.AddHttpClient("TiebaClient")
 
 ## 多账户策略
 
-一个宿主里有多个贴吧账号时，不建议手动维护很多长生命周期实例。`ITiebaClientFactory` 更适合这种情况，因为它会沿用同样的底层组合规则，但让每个账号的客户端生命周期保持清晰。
+用 `ITiebaClientFactory` 可按账号创建和释放客户端。每个客户端有独立的库会话和可变账号状态。
+
+**需要严格隔离 Cookie 时，请检查宿主的 HTTP 管道。** 同一 DI 容器内，[`IHttpClientFactory` 可能复用处理器](https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory)。库默认的命名客户端 `TiebaClient` 启用了 Cookie。同一处理器上的客户端会共享 `CookieContainer`，换作用域或新建客户端都不能保证隔离。
+
+离线测试在两个作用域间读到了同一容器中的合成 Cookie，未验证线上账号行为。需要隔离的账号应分别使用独立的处理器管道和 Cookie 容器，并在宿主中核实。下面的示例仅演示客户端的创建与释放。
 
 ```csharp
 using AioTieba4DotNet;

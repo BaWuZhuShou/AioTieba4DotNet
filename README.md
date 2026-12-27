@@ -74,13 +74,23 @@ npx skills add https://github.com/BaWuZhuShou/AioTieba4DotNet/tree/master/skills
 
 ## 开发与贡献
 
-- 从源码构建仓库需要 .NET 11 SDK，具体版本与匹配规则见 `global.json`。
-- 任何 API 的参数语义、请求打包、响应解析和错误处理，都应优先对齐 Python
-  版 [aiotieba](https://github.com/lumina37/aiotieba)。
-- 修改 `.proto` 后，请运行 `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`，不要手改生成的 `.cs` 文件。
-- 文档站源码位于 `docs/`，本地构建使用 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
-- [在线测试](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Online/README.md)仅在测试进程设置 `TIEBA_ONLINE_ENABLED=1` 时执行，由 MSTest 串行运行并逐项清理。默认选中的 `Tier:Safe` 也包含真实写入。只查看测试时加上 `--list-tests`，无须设置开关。
-- 离线验证可运行全部 Governance 测试。构建步骤与命令见 [Governance 测试说明](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Governance/README.md)。
+在仓库根目录使用 `global.json` 支持的 .NET 11 SDK。以下 Bash 命令构建解决方案，库会同时生成两个目标的程序集。
+
+```bash
+dotnet restore AioTieba4DotNet.sln --locked-mode &&
+dotnet build AioTieba4DotNet.sln -c Release --no-restore
+```
+
+- 按[对齐台账](https://docs.tieba.bakasnow.com/related/parity)核对上游参数、请求、响应和错误。修改 `.proto` 后按[生成器说明](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/ProtoGenerator/README.md)重新生成，不手改派生文件。
+- [Governance 离线测试](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Governance/README.md)可直接运行，包含双目标公开契约检查。覆盖率需单独采集和复核。
+- [在线场景](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Online/README.md)需要单独授权和专用资源。保持开关关闭，用 `--list-tests` 预览。Safe 也会真实写入，仅按接口筛选可能同时选中受限用例。
+- 文档站使用 pnpm 10.14.0，在本地运行 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
+
+需要检查代码诊断时，完成还原后运行以下命令。维护模式为整个解决方案启用分析器和代码风格检查。普通构建中 Platform 已启用这两项。请与修改前的同配置日志比较，单独核对新增诊断。
+
+```bash
+dotnet build AioTieba4DotNet.sln -c Release --no-restore --no-incremental -p:RunMaintenanceAnalysis=true
+```
 
 ## 开源协议
 

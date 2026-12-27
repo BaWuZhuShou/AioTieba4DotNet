@@ -47,19 +47,19 @@ var groups = await client.Messages.GetGroupMessagesAsync(new long[] { 123456789L
 
 ## 发送私信
 
-私信支持按用户 id 发送，也支持按 portrait 或用户名发送。
+请先核实收件人的数字用户 ID，调用 `long` 重载。私信会留下真实记录。
 
 ```csharp
 using AioTieba4DotNet;
 
 using var client = new TiebaClient("你的 BDUSS", "你的 STOKEN");
 
-var id1 = await client.Messages.SendMessageAsync(123456789L, "消息内容");
-var id2 = await client.Messages.SendMessageAsync("目标用户名或 portrait", "消息内容");
-
-Console.WriteLine(id1);
-Console.WriteLine(id2);
+var recipientId = long.Parse("目标用户 ID");
+var messageId = await client.Messages.SendMessageAsync(recipientId, "消息内容");
+Console.WriteLine(messageId);
 ```
+
+`SendMessageAsync(string, ...)` 仍接受用户名或 portrait。当前资料映射得到的 `UserId` 为 `0`，该重载会在实际发送前抛出 `TiebaProtocolException`。把数字 ID 写成字符串也会进入这个重载。
 
 ## 发送吧群消息
 

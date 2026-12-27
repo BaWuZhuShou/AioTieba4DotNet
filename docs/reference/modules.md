@@ -42,7 +42,7 @@
 
 ### `ITiebaClientFactory`
 
-适合多账户、按任务延迟创建实例，或者不想把某个账户长期挂成作用域服务的场景。
+适合按任务或账号创建客户端。使用 DI 工厂前请核对[多账户的 Cookie 隔离要求](/guide/advanced#多账户策略)。
 
 | 方法 | 说明 |
 | --- | --- |
@@ -273,7 +273,7 @@
 | `GetGroupMessagesAsync(int getType = 1)` | 获取当前已知消息组的消息。 |
 | `GetGroupMessagesAsync(IReadOnlyList<long> groupIds, int getType = 1)` | 获取指定消息组的消息。 |
 | `SendMessageAsync(long userId, string content)` | 按用户 ID 发送私信。 |
-| `SendMessageAsync(string portraitOrUserName, string content)` | 按 portrait 或用户名发送私信。 |
+| `SendMessageAsync(string portraitOrUserName, string content)` | 按 portrait 或用户名解析收件人。当前解析会在发送前失败，见[私信限制](/how-to/messages#发送私信)。 |
 | `SendChatroomMessageAsync(long chatroomId, ulong forumId, string text, IReadOnlyList<long>? atUserIds = null, int robotCode = -1)` | 发送吧群消息。 |
 | `SetMessageReadAsync(WsMessage message)` | 将一条私信标记为已读。 |
 | `ParsePushNotifications(byte[] payload)` | 解析 `push_notify` 负载。 |

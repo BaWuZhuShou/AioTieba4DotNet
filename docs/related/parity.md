@@ -5,7 +5,7 @@
 1. 区分最新上游源码、已发布版本、C# 已有能力与待处理差异。
 2. 记录内部 `Api/**` 实现、原始 Python 包路径和认证要求。
 
-首次接入请看 [README](../../README.md) 和[快速开始](../guide/getting-started.md)。查找公开调用方式请看[模块参考](../reference/modules.md)。维护现有能力时，先查[最新差异](#最新源码与-v3-的差异)，再查下方的实现映射与族系表。
+首次接入请看 [README](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/README.md) 和[快速开始](../guide/getting-started.md)。查找公开调用方式请看[模块参考](../reference/modules.md)。维护现有能力时，先查[最新差异](#最新源码与-v3-的差异)，再查下方的实现映射与族系表。
 
 ## 上游基线
 
@@ -235,6 +235,18 @@
 
 协议变更需单独审阅源文件和再生成差异，验证双目标构建、固定离线样例、公开快照与现有调用方。不得直接覆盖本仓库的协议或手改派生的 C# 文件。
 
+### WebSocket 关闭与在途请求
+
+[上游 `close`](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/core/websocket/core.py#L224-L240) 在关闭连接前调用 `waiter.fail_all`。C# 的 `WebSocketShutdownTests` 用可控连接模拟已发送但未收到响应的请求，观察内部 `TiebaWebSocketEngine`、待处理请求和推送读取的终态。
+
+| 操作 | 连接与推送 | 已发送请求 |
+| --- | --- | --- |
+| 正常完成 `CloseAsync` | 连接释放一次，推送正常结束 | 请求仍在等待，需调用方取消 |
+| 进入底层关闭后取消 | 关闭操作传播原令牌的取消。即使再次关闭并调用 `Dispose()`，连接释放次数仍为零，推送需主动取消 | 请求仍需调用方取消 |
+| 仍持有连接时直接调用 `Dispose()` | 连接释放一次，推送正常结束 | 请求以连接丢失异常结束 |
+
+前两项未通过生命周期验收。离线测试记录了现有行为。另行修复前需确定关闭取消时的异常和通知顺序，补充请求、推送及并发关闭的竞态测试，验证连接只释放一次、等待者均能退出且写入不会重发。
+
 ## 内部实现映射与认证注记
 
 下表保留 C# 当前实现所依据的原始包标识。已从新版移除的五个路径在[历史入口表](#移除的-4-个方法与失效的-5-个包路径)中列明，查阅相应源码时使用 v4.6.4。
@@ -437,10 +449,12 @@
 
 ## 主题读取 / 恢复 / tab-map / 媒体族系
 
+两条真实 WebSocket 读取用例已从 Governance 移至 Online 的 `Tier:Safe`，见 `ThreadWebSocketScenarioTests`。场景使用专用贴吧和 `WebSocketOnly`，分别标记 `Api:Threads.GetThreadsAsync` 与 `Api:Threads.GetPostsAsync`，阻断并检查两个目标 HTTP 端点的调用次数均为零。当前已核对用例发现和关闭开关时的跳过行为，未执行实网。Governance 只做离线检查。
+
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `get_threads` (`ShareThread` / `Thread` / `Threads` / `UserInfo_t`) | `aiotieba.api.get_threads` | `IThreadModule.GetThreadsAsync(string, ...)` 与 `GetThreadsAsync(ulong, ...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 当前对齐冻结了这个主题读取族系的匿名 WS bootstrap 与 `FrsPageReqIdl` 上游打包语义：首页保持 `pn=0`、`rn_need=rn+5`；当前治理 proof 还显式用 `TiebaTransportMode.WebSocketOnly` 封死 `/c/f/frs/page?cmd=301001`，验证真实线上不会把 HTTP fallback 当作正确性故事。 |
-| `get_posts` (`Comment_p` / `Post` / `Posts` / `Thread_p` / `UserInfo_p` / `UserInfo_pt`) | `aiotieba.api.get_posts` | `IThreadModule.GetPostsAsync(...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 当前对齐冻结了楼层读取的 WS 优先、HTTP 回退顺序，以及 `rn>=2`、`lz`、`with_floor`/`floor_rn`/`floor_sort_type` 与仅在楼中楼预览时携带 `BDUSS` 的上游 protobuf 语义；当前治理 proof 还显式用 `TiebaTransportMode.WebSocketOnly` 封死 `/c/f/pb/page?cmd=302001`，验证 `get_posts` 能在线上真实走 websocket。 |
+| `get_threads` (`ShareThread` / `Thread` / `Threads` / `UserInfo_t`) | `aiotieba.api.get_threads` | `IThreadModule.GetThreadsAsync(string, ...)` 与 `GetThreadsAsync(ulong, ...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 保留匿名 WebSocket 初始化。`FrsPageReqIdl` 首页使用 `pn=0`，`rn_need=rn+5`。在线场景检查的 HTTP 路径为 `/c/f/frs/page?cmd=301001`。 |
+| `get_posts` (`Comment_p` / `Post` / `Posts` / `Thread_p` / `UserInfo_p` / `UserInfo_pt`) | `aiotieba.api.get_posts` | `IThreadModule.GetPostsAsync(...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 默认优先 WebSocket，链路不可用时可回退 HTTP。保留 `rn>=2` 和 `lz`，预览开关控制 `with_floor` 与 `BDUSS`。[上游](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_posts/_api.py#L37-L41) 仅在 `with_comments` 为真时设置 `floor_rn` 和 `floor_sort_type`。C# 两种传输关闭预览时仍赋值，非默认值会改变请求字节。调整前须分开复测开关、非默认值及两种传输的请求和返回。在线场景检查的 HTTP 路径为 `/c/f/pb/page?cmd=302001`。 |
 | `get_comments` (`Comment` / `Comments` / `Post_c` / `Thread_c` / `UserInfo_c` / `UserInfo_cp` / `UserInfo_ct`) | `aiotieba.api.get_comments` | `IThreadModule.GetCommentsAsync(...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 当前对齐冻结了楼中楼读取的 WS 优先、HTTP 回退顺序，以及仅通过 `is_comment` 在 `pid` / `spid` 之间切换的上游分支语义。 |
 | `get_recovers` (`Recover` / `Recovers`) | `aiotieba.api.get_recovers` | `IThreadModule.GetRecoversAsync(string, ...)` 与 `GetRecoversAsync(ulong, ...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 当前对齐冻结了恢复列表读取属于 restricted moderation lane，而不是 safe 近似路径；它继续保持上游分页和可选 `uid` 过滤语义。 |
 | `get_recover_info` (`RecoverInfo`) | `aiotieba.api.get_recover_info` | `IThreadModule.GetRecoverInfoAsync(string, long tid, long pid = 0, ...)` 与 `GetRecoverInfoAsync(ulong, long tid, long pid = 0, ...)` | 已实现 | `主题能力对齐` | `Threads` | `主题读取/评论/tab-map/恢复检查` | 当前对齐冻结了恢复详情读取属于 restricted moderation lane，并验证 `sub_type=1/2` 仍然只由 `pid` 是否为零决定。 |
@@ -452,7 +466,7 @@
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `add_post` | `aiotieba.api.add_post` | `IThreadModule.AddPostAsync(string fname, long tid, string content, string? showName = null, ...)` | 已实现（历史路径） | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 保留历史回复写入与可选 `showName` 映射。新版已移除此包。 |
-| `agree` | `aiotieba.api.agree` | `IThreadModule.AgreeAsync(...)`、`DisagreeAsync(...)`、`UnagreeAsync(...)` 与 `UndisagreeAsync(...)` 都经由同一个上游族系路由。 | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐冻结了统一 `agree` 旗标族系：`agree_type` 负责赞/踩，`obj_type` 负责主题/楼层/楼中楼，`op_type` 负责撤销，不再把这些入口误记成几个互不相关的实现。 |
+| `agree` | `aiotieba.api.agree` | `IThreadModule.AgreeAsync(...)`、`DisagreeAsync(...)`、`UnagreeAsync(...)` 与 `UndisagreeAsync(...)` 都经由同一个上游族系路由。 | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | `agree_type` 区分赞和踩，`op_type` 控制撤销。目标分类值相同，主题为 3、楼层为 1、楼中楼为 2。[上游](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/agree/_api.py#L25-L32) 使用 `content_type`，C# 保留 `obj_type`。表单键不同，服务端兼容性待确认。另行评审后再调整，复测各目标的操作、撤销、回执与失败路径。 |
 | `del_post` | `aiotieba.api.del_post` | `IThreadModule.DelPostAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 保留单条删除操作及其上游来源。 |
 | `del_posts` | `aiotieba.api.del_posts` | `IThreadModule.DelPostsAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐冻结了批量删楼层的 restricted moderation lane、逗号拼接 id 载荷，以及仅在 `block=true` 时把 `type` 切到 `2` 的上游语义。 |
 | `del_thread` | `aiotieba.api.del_thread` | `IThreadModule.DelThreadAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐确认单删主题帖当前只有 restricted moderation lane 拥有完整的 recover-proof 路径，不再把它描述成 safe 可替代验证。 |
@@ -512,7 +526,7 @@ Messages 族系继续保持当前活动语义：`get_replys` 走 websocket-prefe
 | `init_z_id` | `aiotieba.api.init_z_id` | `IClientModule.InitZIdAsync(...)` | 已实现（历史路径） | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 现有包标识来自历史版本。新版已改用 `init_zid`。 |
 | `push_notify` (`WsNotify`) | `aiotieba.api.push_notify` | `IMessagesModule.ParsePushNotifications(byte[] payload)`，通过 `Api/PushNotify/PushNotify.cs` 与 `Models/Messages/WsNotify.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐让上游语义保持清晰可见：`push_notify` 在 `Messages` 上被暴露为纯解析入口，而不是推测性的事件总线或后台订阅框架。 |
 | `send_chatroom_msg` | `aiotieba.api.send_chatroom_msg` | `IMessagesModule.SendChatroomMessageAsync(...)`，通过 `MessagesProtocol` 与内部 `Transport/Chatrooms/BlcpChatroomSender.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐补充冻结了 chatroom mention 解析与 BLCP `at_data` 形状：公开表面仍只接收 `atUserIds`，但内部现在会解析昵称/portrait/position 并生成 richer upstream payload。 |
-| `send_msg` | `aiotieba.api.send_msg` | `IMessagesModule.SendMessageAsync(long, ...)` / `SendMessageAsync(string, ...)`，通过 `MessagesProtocol` 与 `Api/SendMsg/SendMsg.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐补充冻结了两个发送入口的 parity：numeric send 继续沿用 private-group `record_id`，name/portrait overload 先解析 user id 再复用同一 websocket 发送路径。 |
+| `send_msg` | `aiotieba.api.send_msg` | `IMessagesModule.SendMessageAsync(long, ...)` / `SendMessageAsync(string, ...)`，通过 `MessagesProtocol` 与 `Api/SendMsg/SendMsg.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 数字 ID 重载沿用私信组 `record_id`。[上游](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/client.py#L2933-L2935) 对非数字类型请求 `ReqUInfo.USER_ID`。C# 字符串重载走 `GetUInfoPanel`，现有资料映射留下默认 `UserId=0`。离线样例确认转交数字重载前即抛出 `TiebaProtocolException`。在线场景可因此跳过。另行修复需确认 ID 来源，复测用户名、portrait、无效 ID、取消和只发送一次，再经授权用专用收件人核实回执。 |
 | `set_msg_readed` | `aiotieba.api.set_msg_readed` | `IMessagesModule.SetMessageReadAsync(WsMessage, ...)`，通过 `MessagesProtocol` 与 `Api/SetMsgReaded/SetMsgReaded.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐明确收紧为“只允许 private-message websocket item，并且只复用 bootstrap 得到的 private group id”，不再退回消息对象自带的 `GroupId`。 |
 | `sync` | `aiotieba.api.sync` | `IClientModule.SyncAsync(...)` | 已实现 | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 客户端标识同步保留在生命周期模块。 |
 

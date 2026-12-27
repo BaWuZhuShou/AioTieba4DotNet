@@ -211,7 +211,7 @@ await client.Admins.DelBawuAsync("你的吧名", "目标用户 portrait", BawuTy
 
 ## 8. 相关阅读
 
-- [README](../../README.md)
+- [README](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/README.md)
 - [Getting Started](../guide/getting-started.md)
 - [API 参考](../reference/modules.md)
 - [Release Notes v3](./release-notes-v3.md)

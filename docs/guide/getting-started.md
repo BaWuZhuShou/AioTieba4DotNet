@@ -135,7 +135,7 @@ public sealed class ForumWorker(ITiebaClient client)
 
 ## 7. 需要多个账号时，用 factory
 
-`ITiebaClientFactory` 适合 bot、定时任务、客服号切换这类一个进程里要按需创建多个客户端的场景。它保留和 DI 相同的注册方式，但把实例创建推迟到真正使用的时候。
+`ITiebaClientFactory` 适合 bot、定时任务、客服号切换这类一个进程里要按需创建多个客户端的场景。新建客户端不能保证 Cookie 隔离，多账号使用前请核对[命名处理器的共享范围](/guide/advanced#多账户策略)。
 
 ```csharp
 using AioTieba4DotNet;
