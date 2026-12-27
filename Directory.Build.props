@@ -17,12 +17,21 @@
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(RunMaintenanceAnalysis)' == 'true' Or '$(MSBuildProjectName)' == 'AioTieba4DotNet.Tests.Platform'">
+        <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    </PropertyGroup>
+
     <PropertyGroup>
         <IsOnlineMergedScenarioTestProject Condition="'$(MSBuildProjectName)' == 'AioTieba4DotNet.Tests.Online'">true</IsOnlineMergedScenarioTestProject>
         <IsOnlineGovernanceTestProject Condition="'$(MSBuildProjectName)' == 'AioTieba4DotNet.Tests.Governance'">true</IsOnlineGovernanceTestProject>
         <IsOnlineScenarioProject Condition="'$(IsOnlineMergedScenarioTestProject)' == 'true'">true</IsOnlineScenarioProject>
         <IsOnlineContractProject Condition="'$(IsOnlineGovernanceTestProject)' == 'true'">true</IsOnlineContractProject>
         <IsOnlineTestProject Condition="'$(IsOnlineScenarioProject)' == 'true' Or '$(IsOnlineContractProject)' == 'true'">true</IsOnlineTestProject>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(IsOnlineTestProject)' == 'true' Or '$(MSBuildProjectName)' == 'AioTieba4DotNet.Tests.Platform'">
+        <Nullable>enable</Nullable>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(IsOnlineTestProject)' == 'true'">

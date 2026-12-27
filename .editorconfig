@@ -96,7 +96,17 @@ csharp_using_directive_placement = outside_namespace:suggestion
 
 #### 自动生成的代码 ####
 
+# Roslyn 的 /**/ 需要下级目录，直接子文件也要单独匹配。
+[AioTieba4DotNet/**/Protobuf/*.cs]
+generated_code = true
+
 [AioTieba4DotNet/**/Protobuf/**/*.cs]
+generated_code = true
+
+[AioTieba4DotNet/**/protobuf/*.cs]
+generated_code = true
+
+[AioTieba4DotNet/**/protobuf/**/*.cs]
 generated_code = true
 
 [**/*.g.cs]

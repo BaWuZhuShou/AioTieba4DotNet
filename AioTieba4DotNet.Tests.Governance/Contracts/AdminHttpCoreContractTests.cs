@@ -49,8 +49,10 @@ public sealed class AdminHttpCoreContractTests
         Assert.AreEqual("42", form["forum_id"]);
         Assert.AreEqual("p", form["auth_user_portrait"]);
         var settings = JArray.Parse(form["perm_setting"]);
-        CollectionAssert.AreEqual(new[] { 4, 5, 3, 2 }, settings.Select(item => (int)item["perm"]).ToArray());
-        CollectionAssert.AreEqual(new[] { 1, 0, 0, 0 }, settings.Select(item => (int)item["switch"]).ToArray());
+        CollectionAssert.AreEqual((int[])[4, 5, 3, 2], settings.Select(item =>
+            (int)(item["perm"] ?? throw new AssertFailedException("Missing perm in perm_setting."))).ToArray());
+        CollectionAssert.AreEqual((int[])[1, 0, 0, 0], settings.Select(item =>
+            (int)(item["switch"] ?? throw new AssertFailedException("Missing switch in perm_setting."))).ToArray());
 
         var (unblocked, unblockFields) = await CaptureAsync(core => new Unblock(core),
             api => api.RequestAsync(42, 7), "POST", "/mo/q/bawublockclear");
