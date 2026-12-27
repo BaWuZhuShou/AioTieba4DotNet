@@ -37,7 +37,7 @@ internal sealed class ForumMedia(TiebaOperationDispatcher dispatcher)
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequiredText(rawHash, nameof(rawHash));
+        ForumQueryValidation.ValidateRequiredText(rawHash, nameof(rawHash));
 
         var imageUrl = size switch
         {
@@ -63,7 +63,7 @@ internal sealed class ForumMedia(TiebaOperationDispatcher dispatcher)
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequiredText(portrait, nameof(portrait));
+        ForumQueryValidation.ValidateRequiredText(portrait, nameof(portrait));
 
         var path = size switch
         {
@@ -82,12 +82,6 @@ internal sealed class ForumMedia(TiebaOperationDispatcher dispatcher)
                 TiebaOperationCapabilities.HttpOnly(),
                 (session, ct) => new GetImages(session.HttpCore).RequestAsync(imageUri, ct)),
             cancellationToken);
-    }
-
-    private static void ValidateRequiredText(string value, string paramName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            throw new ArgumentException("Value must not be empty.", paramName);
     }
 
     private static Uri ValidateImageUri(string imageUrl)

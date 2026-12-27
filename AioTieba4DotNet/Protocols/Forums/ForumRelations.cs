@@ -11,7 +11,7 @@ internal sealed class ForumRelations(TiebaOperationDispatcher dispatcher, IForum
     internal async Task<bool> FollowAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -35,7 +35,7 @@ internal sealed class ForumRelations(TiebaOperationDispatcher dispatcher, IForum
     internal async Task<bool> UnfollowAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -59,7 +59,7 @@ internal sealed class ForumRelations(TiebaOperationDispatcher dispatcher, IForum
     internal async Task<bool> DislikeAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -83,7 +83,7 @@ internal sealed class ForumRelations(TiebaOperationDispatcher dispatcher, IForum
     internal async Task<bool> UndislikeAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -102,11 +102,5 @@ internal sealed class ForumRelations(TiebaOperationDispatcher dispatcher, IForum
 
         var fid = await identities.GetFidAsync(fname, cancellationToken);
         return await UndislikeAsync(fid, cancellationToken);
-    }
-
-    private static void ValidateForumId(ulong fid)
-    {
-        if (fid == 0)
-            throw new ArgumentOutOfRangeException(nameof(fid), fid, "Forum id must be positive.");
     }
 }

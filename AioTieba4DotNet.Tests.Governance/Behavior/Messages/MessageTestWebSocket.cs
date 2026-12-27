@@ -16,7 +16,8 @@ namespace AioTieba4DotNet.Tests.Governance.Behavior.Messages;
 
 internal sealed class MessageTestWebSocket : ITiebaWsCore
 {
-    private readonly Queue<(int Command, Func<byte[], IMessage> Respond)> _steps = new();
+    private readonly Queue<(int Command, Func<byte[], IMessage> Respond,
+        Func<CancellationToken, Task>? BeforeReply)> _steps = new();
 
     internal int ConnectionCount { get; private set; }
 
@@ -28,7 +29,8 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
         return new TiebaClientSession(options, new HttpCore(options, transport.CreateClient("messages")), this);
     }
 
-    internal void Expect(int command, Func<byte[], IMessage> respond) => _steps.Enqueue((command, respond));
+    internal void Expect(int command, Func<byte[], IMessage> respond, Func<CancellationToken, Task>? beforeReply = null)
+        => _steps.Enqueue((command, respond, beforeReply));
 
     internal void AssertComplete() => Assert.IsEmpty(_steps);
 
@@ -41,14 +43,16 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
         return Task.CompletedTask;
     }
 
-    public Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true, CancellationToken cancellationToken = default)
+    public async Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true,
+        CancellationToken cancellationToken = default)
     {
         var step = _steps.Dequeue();
         Assert.AreEqual(step.Command, cmd);
-        return Task.FromResult(new WSRes
-        {
-            Payload = new WSRes.Types.Payload { Data = step.Respond(data).ToByteString() }
-        });
+        var response = step.Respond(data).ToByteString();
+        if (step.BeforeReply is not null)
+            await step.BeforeReply(cancellationToken);
+
+        return new WSRes { Payload = new WSRes.Types.Payload { Data = response } };
     }
 
     public Task SendAsync(WSReq req, CancellationToken cancellationToken = default) => throw new NotSupportedException();

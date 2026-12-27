@@ -140,6 +140,78 @@ public sealed class PrivateMessageFlowTests
     }
 
     [TestMethod]
+    [DataRow(205001)]
+    [DataRow(202003)]
+    public async Task InFlightCancellationKeepsBothCursorValues(int command)
+    {
+        using var client = new MessageClient();
+        using var cancellation = new CancellationTokenSource();
+        client.ExpectInit(new InitialGroup { GroupId = 7, GroupType = 6, LastMsgId = 10 });
+        client.ExpectSend(1001, 12);
+        Assert.AreEqual(12L, await client.Messages.SendMessageAsync(42, "msg"));
+
+        var sent = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ExpectSendOrRead(client, command, token =>
+        {
+            sent.SetResult(token);
+            return reply.Task.WaitAsync(token);
+        });
+        Task pending = command == 205001
+            ? client.Messages.SendMessageAsync(42, "msg", cancellation.Token)
+            : client.Messages.GetGroupMessagesAsync(cancellationToken: cancellation.Token);
+
+        var timeout = TimeSpan.FromSeconds(10);
+        try
+        {
+            Assert.AreEqual(cancellation.Token, await sent.Task.WaitAsync(timeout));
+            Assert.IsFalse(pending.IsCompleted);
+            await cancellation.CancelAsync();
+            var error = await Assert.ThrowsAsync<OperationCanceledException>(() => pending.WaitAsync(timeout));
+            Assert.AreEqual(cancellation.Token, error.CancellationToken);
+            Assert.IsTrue(pending.IsCanceled);
+        }
+        finally
+        {
+            reply.TrySetResult();
+        }
+
+        client.ExpectSend(1001, 14);
+        client.Socket.Expect(202003, bytes => ReadGroups(bytes, "1", (7, 12)));
+        Assert.AreEqual(14L, await client.Messages.SendMessageAsync(42, "msg"));
+        Assert.IsEmpty(await client.Messages.GetGroupMessagesAsync());
+        Assert.AreEqual(5, client.Socket.ConnectionCount);
+        client.AssertComplete();
+    }
+
+    [TestMethod]
+    [DataRow(205001)]
+    [DataRow(202003)]
+    public async Task SuccessfulReplyAdvancesCursorDespiteLateCancellation(int command)
+    {
+        using var client = new MessageClient();
+        using var cancellation = new CancellationTokenSource();
+        client.ExpectInit(new InitialGroup { GroupId = 7, GroupType = 6, LastMsgId = 10 });
+        client.ExpectSend(1001, 12);
+        Assert.AreEqual(12L, await client.Messages.SendMessageAsync(42, "msg"));
+
+        // 传输已取得成功回执，在交给调用方前取消令牌。
+        ExpectSendOrRead(client, command, _ => cancellation.CancelAsync());
+        var result = command == 205001
+            ? await client.Messages.SendMessageAsync(42, "msg", cancellation.Token)
+            : (await client.Messages.GetGroupMessagesAsync(cancellationToken: cancellation.Token))[0].Messages[0].MsgId;
+        Assert.IsTrue(cancellation.IsCancellationRequested);
+        Assert.AreEqual(13L, result);
+
+        client.ExpectSend(1201, 14);
+        client.Socket.Expect(202003, bytes => ReadGroups(bytes, "1", (7, 13)));
+        Assert.AreEqual(14L, await client.Messages.SendMessageAsync(42, "msg"));
+        Assert.IsEmpty(await client.Messages.GetGroupMessagesAsync());
+        Assert.AreEqual(5, client.Socket.ConnectionCount);
+        client.AssertComplete();
+    }
+
+    [TestMethod]
     public async Task ReceiptUsesBootstrapGroupWithoutAdvancingEitherClient()
     {
         using var first = new MessageClient();
@@ -202,6 +274,22 @@ public sealed class PrivateMessageFlowTests
         client.AssertComplete();
     }
 
+    private static void ExpectSendOrRead(MessageClient client, int command, Func<CancellationToken, Task> beforeReply)
+    {
+        if (command == 205001)
+        {
+            client.ExpectSend(1001, 13, beforeReply);
+            return;
+        }
+
+        client.Socket.Expect(command, bytes =>
+        {
+            var response = ReadGroups(bytes, "1", (7, 10));
+            response.Data.GroupInfo.Add(Group(7, 13));
+            return response;
+        }, beforeReply);
+    }
+
     private static async Task AssertArgumentAsync<T>(Task task, string parameter) where T : ArgumentException
     {
         var error = await Assert.ThrowsExactlyAsync<T>(() => task);
@@ -252,18 +340,19 @@ public sealed class PrivateMessageFlowTests
             Data = new UpdateClientInfoResIdl.Types.DataRes { GroupInfo = { groups } }
         });
 
-        internal void ExpectSend(long recordId, long messageId) => Socket.Expect(205001, bytes =>
-        {
-            var data = CommitPersonalMsgReqIdl.Parser.ParseFrom(bytes).Data;
-            Assert.AreEqual(recordId, data.RecordId);
-            Assert.AreEqual(42L, data.ToUid);
-            Assert.AreEqual("msg", data.Content);
-            return new CommitPersonalMsgResIdl
+        internal void ExpectSend(long recordId, long messageId, Func<CancellationToken, Task>? beforeReply = null)
+            => Socket.Expect(205001, bytes =>
             {
-                Error = new Error(),
-                Data = new CommitPersonalMsgResIdl.Types.DataRes { MsgId = messageId }
-            };
-        });
+                var data = CommitPersonalMsgReqIdl.Parser.ParseFrom(bytes).Data;
+                Assert.AreEqual(recordId, data.RecordId);
+                Assert.AreEqual(42L, data.ToUid);
+                Assert.AreEqual("msg", data.Content);
+                return new CommitPersonalMsgResIdl
+                {
+                    Error = new Error(),
+                    Data = new CommitPersonalMsgResIdl.Types.DataRes { MsgId = messageId }
+                };
+            }, beforeReply);
 
         internal void AssertComplete()
         {

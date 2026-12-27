@@ -220,7 +220,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateForumName(fname);
-        ValidateRequiredText(query, nameof(query));
+        ForumQueryValidation.ValidateRequiredText(query, nameof(query));
         ValidatePageNumber(pn);
         ValidatePageSize(rn);
         ValidateEnum(searchType, nameof(searchType));
@@ -340,7 +340,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     public async Task<RecomStatus> GetRecomStatusAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<RecomStatus>(
@@ -354,7 +354,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequiredText(cname, nameof(cname));
+        ForumQueryValidation.ValidateRequiredText(cname, nameof(cname));
         ValidatePageNumber(pn);
         ValidatePageSize(rn);
 
@@ -383,7 +383,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     public async Task<ForumStatistics> GetStatisticsAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<ForumStatistics>(
@@ -407,7 +407,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     public async Task<ForumLevelInfo> GetForumLevelAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
         await EnsureSelfInfoBootstrapAsync(cancellationToken);
 
         return await dispatcher.ExecuteAsync(
@@ -421,7 +421,7 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     public async Task<RoomList> GetRoomListByFidAsync(ulong fid, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+        ForumQueryValidation.ValidateForumId(fid);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<RoomList>(
@@ -459,12 +459,6 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
             cancellationToken);
     }
 
-    private static void ValidateForumId(ulong fid)
-    {
-        if (fid == 0)
-            throw new ArgumentOutOfRangeException(nameof(fid), fid, "Forum id must be positive.");
-    }
-
     private static void ValidateForumName(string fname)
     {
         if (string.IsNullOrWhiteSpace(fname))
@@ -493,12 +487,6 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     {
         if (rn <= 0 || rn > max)
             throw new ArgumentOutOfRangeException(nameof(rn), rn, $"Page size must be between 1 and {max}.");
-    }
-
-    private static void ValidateRequiredText(string value, string paramName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            throw new ArgumentException("Value must not be empty.", paramName);
     }
 
     private static void ValidateEnum<TEnum>(TEnum value, string paramName) where TEnum : struct, Enum
