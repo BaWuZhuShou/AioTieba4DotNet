@@ -141,6 +141,84 @@
 | 主题、评论与用户历史 | 转发状态、收藏数、楼中楼图片、赞踩数、分页总数、用户历史的关联主题与片段变化 | 重放空页、多媒体、已删转发、未知片段和多页边界，验证分页和现有结果集合 |
 | 贴吧和吧务 | 本人关注列表的统计与分页、广场统计、管理角色、黑名单操作人和封禁时间等变化 | 核对统计单位、时间、昵称与身份回退，明确缺字段和确实为零的区别 |
 
+::: details 另有 40 个签名未变、方法体有变化的入口
+
+逐方法比较去掉文档字符串后的 Python 语法树，不计注释、缩进和行号。内部调用改名也会进入下表。以下是行为复核清单，不能据此判定已有 40 个行为错误。
+
+| 领域 | 上游方法 | 复核重点 |
+| --- | --- | --- |
+| 读取与用户资料 | `get_bawu_info`、`get_blacklist_old`、`get_dislike_forums`、`get_follow_forums`、`get_forum_detail`、`get_homepage`、`get_last_replyers`、`get_posts`、`get_recovers`、`get_self_info`、`get_square_forums`、`get_tab_map`、`get_threads`、`get_user_info`、`tieba_uid2user_info` | 标识解析、字段来源、分页和默认值 |
+| 消息与回执 | `get_replys`、`send_msg`、`set_msg_readed` | 响应解析、消息 ID、群组状态与游标推进 |
+| 关系和签到 | `follow_forum`、`follow_user`、`remove_fan`、`set_blacklist`、`sign_forum`、`unfollow_forum`、`unfollow_user` | 身份查询、幂等边界、前置条件和回执 |
+| 互动和管理 | `agree`、`block`、`del_post`、`del_thread`、`disagree`、`good`、`hide_thread`、`recover_post`、`recover_thread`、`top`、`unagree`、`undisagree`、`ungood`、`unhide_thread`、`untop` | 操作标志、认证与取消顺序、失败时禁止额外写入 |
+
+:::
+
+::: details 37 个模型的字段名变化与 14 处同名字段的注解变化
+
+位置相对当前源码的 `src/aiotieba/api/`，省略末尾的 `/_classdef.py` 或 `.py`。表中的增减只针对直接声明的注解字段，未计算属性、运行时别名与继承。
+
+| 位置 | 类型 | 增加的字段 | 不再直接声明的字段 |
+| --- | --- | --- | --- |
+| `_classdef/contents` | `FragUnknown` | `data` | `proto` |
+| `_classdef/user` | `UserInfo` | `priv`、`thread_num` | `bduk`、`is_god`、`priv_like`、`priv_reply` |
+| `get_ats` | `At` | `content_type`、`fid`、`post`、`thread` | `is_comment`、`is_thread` |
+| `get_ats` | `UserInfo_at` | `priv` | `priv_like`、`priv_reply` |
+| `get_bawu_blacklist` | `BawuBlacklistUser` | `nick_name_old`、`op_user_name` | `portrait` |
+| `get_bawu_blacklist` | `Page_bwblacklist` | `page_size` | 无 |
+| `get_bawu_perm` | `BawuPerm` | `user` | 无 |
+| `get_blocks` | `Block` | `block_time`、`nick_name_new` | `nick_name_old` |
+| `get_comments` | `Contents_c` | `imgs` | 无 |
+| `get_comments` | `Post_c` | `agree`、`disagree` | 无 |
+| `get_comments` | `Thread_c` | `floor_num` | 无 |
+| `get_comments` | `UserInfo_c` | `priv` | `is_god`、`priv_like`、`priv_reply` |
+| `get_comments` | `UserInfo_cp` | `priv` | `is_god`、`priv_like`、`priv_reply` |
+| `get_comments` | `UserInfo_ct` | `is_vip` | `is_god` |
+| `get_dislike_forums` | `DislikeForum` | 无 | `is_followed` |
+| `get_forum` | `Forum` | `admins` | 无 |
+| `get_posts` | `Comment_p` | 无 | `agree`、`disagree` |
+| `get_posts` | `Page_p` | 无 | `total_count` |
+| `get_posts` | `ShareThread_pt` | `agree`、`disagree`、`is_deleted`、`reply_num`、`share_num`、`type`、`user` | 无 |
+| `get_posts` | `Thread_p` | `collect_num` | 无 |
+| `get_posts` | `UserInfo_p` | `priv` | `is_god`、`priv_like`、`priv_reply` |
+| `get_posts` | `UserInfo_pt` | `gender`、`priv` | `is_god`、`is_vip`、`priv_like`、`priv_reply` |
+| `get_recovers` | `Recover` | `content_type`、`post`、`thread` | `is_floor` |
+| `get_replys` | `Reply` | `content_type`、`contents`、`post`、`thread` | `is_comment`、`post_user`、`ppid`、`text`、`thread_user`、`tid` |
+| `get_self_follow_forums` | `SelfFollowForum` | `hot_num`、`member_count`、`thread_num`、`today_thread_num` | 无 |
+| `get_self_follow_forums` | `SelfFollowForums` | 无 | `has_more` |
+| `get_square_forums` | `SquareForum` | `thread_num` | `post_num` |
+| `get_threads` | `UserInfo_t` | `priv` | `is_god`、`priv_like`、`priv_reply` |
+| `get_uinfo_getuserinfo_app` | `UserInfo_guinfo_app` | 无 | `is_god` |
+| `get_user_contents` | `Contents_up` | `ats`、`imgs` | 无 |
+| `get_user_contents` | `UserPost` | `content_type`、`thread` | `is_comment` |
+| `get_user_contents` | `UserPosts` | `thread` | 无 |
+| `get_user_forum_info` | `UserForumInfo` | `bawu_type`、`continuous_sign_days` | `high_light_sign_days`、`identify`、`member_rank`、`role_name` |
+| `get_user_forum_info` | `UserInfo_uf` | 无 | `is_like` |
+| `profile` | `FragImage_pf` | `origin_size` | `big_src` |
+| `profile` | `UserInfo_pf` | `priv`、`thread_num` | `is_god`、`priv_like`、`priv_reply` |
+| `tieba_uid2user_info` | `UserInfo_TUid` | 无 | `is_god` |
+
+以下同名字段的类型注解发生变化，部分模型与前表重叠。公开字段的精度与可空性、未知枚举值、布尔值映射及类型别名需逐项复核。以语音时长为例，C# 的 `FragVoice.Duration` 为整数。评估新语义前，应覆盖非整秒输入，并核对导出单位与舍入行为。
+
+| 位置 | 字段 | 旧注解 | 新注解 |
+| --- | --- | --- | --- |
+| `_classdef/contents` | `FragVoice.duration` | `int` | `float` |
+| `_classdef/contents` | `TypeFragVoice.duration` | `int` | `float` |
+| `get_ats` | `Page_at.has_prev` | `int` | `bool` |
+| `get_comments` | `Thread_c.type` | `int` | `ThreadType` |
+| `get_forum_level` | `LevelInfo.is_like` | `int` | `bool` |
+| `get_member_users` | `Page_member.has_prev` | `int` | `bool` |
+| `get_posts` | `Thread_p.type` | `int` | `ThreadType` |
+| `get_rank_users` | `Page_rank.has_prev` | `int` | `bool` |
+| `get_replys` | `Reply.user` | `UserInfo_reply` | `UserInfo_rep` |
+| `get_replys` | `Replys.page` | `Page_reply` | `Page_rep` |
+| `get_threads` | `Thread.type` | `int` | `ThreadType` |
+| `get_uinfo_panel` | `UserInfo_panel.age` | `int` | `float` |
+| `get_user_contents` | `FragVoice_up.duration` | `int` | `float` |
+| `get_user_contents` | `UserThread.type` | `int` | `ThreadType` |
+
+:::
+
 ### 协议源文件复核
 
 按 `.proto` 文件名核对，当前 C# 有 66 份，新版上游 64 份，各自内部文件名均唯一。61 份同名文件中，去掉注释与空白后有 41 份文本相同，20 份有差异。文本检查只用于定位复核范围，不能证明网络互通。
