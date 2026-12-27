@@ -79,12 +79,8 @@ public sealed class OnlineStyleContractTests
     {
         foreach (var projectName in OnlineTestProjectTopology.ProjectNames)
         {
-            var projectDirectory = RepositoryPaths.GetProjectDirectory(projectName);
-            foreach (var filePath in Directory.EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories))
+            foreach (var filePath in OnlineTestProjectTopology.GetSourceFiles(projectName))
             {
-                if (IsBuildArtifact(filePath))
-                    continue;
-
                 var content = File.ReadAllText(filePath);
                 if (!content.Contains("[TestClass]", StringComparison.Ordinal))
                     continue;
@@ -92,13 +88,6 @@ public sealed class OnlineStyleContractTests
                 yield return new TestDocument(filePath, Path.GetRelativePath(RepositoryPaths.FindRepositoryRoot(), filePath), content);
             }
         }
-    }
-
-    private static bool IsBuildArtifact(string filePath)
-    {
-        return filePath.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase)
-               || filePath.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase)
-               || filePath.Contains("\\TestResults\\", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed record TestDocument(string FilePath, string RelativePath, string Content);

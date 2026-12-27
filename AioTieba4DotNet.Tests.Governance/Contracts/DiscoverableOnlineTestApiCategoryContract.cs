@@ -2,12 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Versioning;
 using AioTieba4DotNet.Tests.Platform.Contracts;
-using AioTieba4DotNet.Tests.Platform.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -15,9 +12,6 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 [ExcludeFromCodeCoverage]
 public static class DiscoverableOnlineTestApiCategoryContract
 {
-    private static readonly string TargetFramework = "net" + new FrameworkName(
-        typeof(DiscoverableOnlineTestApiCategoryContract).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName).Version;
-
     public static readonly DiscoverableOnlineTestApiCategoryUsage[] DiscoverableTests = LoadDiscoverableTests();
 
     public static readonly string[] DiscoverableFirstClassApiCategories = BuildDiscoverableFirstClassApiCategories();
@@ -38,7 +32,7 @@ public static class DiscoverableOnlineTestApiCategoryContract
 
         foreach (var projectName in OnlineTestProjectTopology.ScenarioProjectNames)
         {
-            var assembly = Assembly.LoadFrom(ResolveScenarioAssemblyPath(projectName));
+            var assembly = ScenarioAssembly.Load(projectName, OnlineTestProjectTopology.Configuration);
             foreach (var testClass in GetLoadableTypes(assembly).Where(IsDiscoverableTestClass))
             {
                 var classCategories = GetTestCategories(testClass.GetCustomAttributes(inherit: false));
@@ -64,19 +58,6 @@ public static class DiscoverableOnlineTestApiCategoryContract
     {
         return ToDistinctArray(DiscoverableTests.SelectMany(static test => test.Categories)
             .Where(OnlineTestApiCategories.IsWellFormedFirstClassCategory));
-    }
-
-    private static string ResolveScenarioAssemblyPath(string projectName)
-    {
-        var projectDirectory = RepositoryPaths.GetProjectDirectory(projectName);
-        var configuration = typeof(DiscoverableOnlineTestApiCategoryContract).Assembly
-            .GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-        var assemblyPath = Path.Combine(projectDirectory, "bin", configuration, TargetFramework, $"{projectName}.dll");
-        if (File.Exists(assemblyPath))
-            return assemblyPath;
-
-        throw new FileNotFoundException(
-            $"Build the solution in {configuration} before checking the online test assembly.", assemblyPath);
     }
 
     private static Type[] GetLoadableTypes(Assembly assembly)

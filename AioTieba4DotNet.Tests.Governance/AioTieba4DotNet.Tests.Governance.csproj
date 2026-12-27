@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <ProjectReference Include="..\AioTieba4DotNet.Tests.Online\AioTieba4DotNet.Tests.Online.csproj"
+                          ReferenceOutputAssembly="false" Private="false" />
         <ProjectReference Include="..\AioTieba4DotNet\AioTieba4DotNet.csproj" />
         <ProjectReference Include="..\AioTieba4DotNet.Tests.Platform\AioTieba4DotNet.Tests.Platform.csproj" />
     </ItemGroup>
@@ -8,5 +10,24 @@
     <ItemGroup>
         <EmbeddedResource Include="Contracts\Baselines\public-api.txt" />
     </ItemGroup>
+
+    <Target Name="WriteOnlineTargetPath" AfterTargets="Build">
+        <ItemGroup>
+            <_OnlineProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AioTieba4DotNet.Tests.Online'" />
+        </ItemGroup>
+        <Error Condition="'@(_OnlineProject->Count())' != '1'"
+               Text="Expected one Online dependency for $(Configuration), got '@(_OnlineProject)'." />
+        <Error Condition="'%(_OnlineProject.BuildReference)' == 'false' Or '%(_OnlineProject.ReferenceOutputAssembly)' != 'false'
+                          Or '%(_OnlineProject.AdditionalProperties)' != '' Or '%(_OnlineProject.SetConfiguration)' != ''"
+               Text="Expected a build-only reference to %(_OnlineProject.FullPath) inheriting $(Configuration). Check BuildReference, ReferenceOutputAssembly, AdditionalProperties and SetConfiguration." />
+        <MSBuild Projects="@(_OnlineProject)" Targets="GetTargetPath"
+                 Properties="Configuration=$(Configuration);TargetFramework=net11.0">
+            <Output TaskParameter="TargetOutputs" ItemName="_OnlineTarget" />
+        </MSBuild>
+        <Error Condition="'@(_OnlineTarget->Count())' != '1' Or !Exists('@(_OnlineTarget)')"
+               Text="Expected one Online assembly for $(Configuration) from @(_OnlineProject), got '@(_OnlineTarget)'." />
+        <WriteLinesToFile File="$(TargetDir)online-target.txt" Lines="@(_OnlineTarget->'%(FullPath)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+    </Target>
 
 </Project>

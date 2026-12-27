@@ -9,6 +9,19 @@ public static class RepositoryPaths
 {
     private const string SolutionFileName = "AioTieba4DotNet.sln";
 
+    public static bool IsBuildArtifact(string path)
+    {
+        foreach (var segment in path.Split('/', '\\'))
+        {
+            if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("TestResults", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     public static string FindRepositoryRoot()
     {
         for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)

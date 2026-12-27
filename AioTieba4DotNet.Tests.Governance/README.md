@@ -4,14 +4,13 @@
 
 ## 运行离线契约测试
 
-从新检出的仓库运行时，先在仓库根目录构建整个解决方案。场景发现检查会读取 [Online](../AioTieba4DotNet.Tests.Online/README.md) 的编译结果，改动在线测试后也需要重新构建。
+在仓库根目录运行以下命令。构建 Governance 时会一并构建同一配置的 [Online](../AioTieba4DotNet.Tests.Online/README.md)。Governance 从构建生成的 `online-target.txt` 读取程序集路径，只检查场景元数据，不执行在线用例。
 
 ```bash
-dotnet build AioTieba4DotNet.sln --configuration Release
-dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --no-build
+dotnet test AioTieba4DotNet.Tests.Governance --configuration Release
 ```
 
-Governance 的全部测试均可离线运行。
+加上 `--no-build` 会复用已有产物。切换配置或更改场景后，请先用上面的命令重新构建并验证。
 
 ## 在线场景
 

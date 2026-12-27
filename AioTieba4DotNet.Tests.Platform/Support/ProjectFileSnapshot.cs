@@ -1,9 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace AioTieba4DotNet.Tests.Platform.Support;
@@ -43,6 +45,46 @@ public sealed class ProjectFileSnapshot
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
         return PropertyNames.Contains(propertyName, StringComparer.Ordinal);
+    }
+
+    public static JsonElement Evaluate(string projectName, string configuration)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
+        var projectFile = RepositoryPaths.GetProjectFilePath(projectName);
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = RepositoryPaths.FindRepositoryRoot(),
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            ArgumentList =
+            {
+                "msbuild", projectFile, "-nologo", $"-p:Configuration={configuration}",
+                "-getProperty:TargetFramework,IsTestProject,IsPackable,VSTestTestCaseFilter",
+                "-getItem:ProjectReference,PackageReference,Compile"
+            }
+        };
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Cannot start MSBuild for '{projectFile}' ({configuration}).");
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        var diagnostics = error.GetAwaiter().GetResult();
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"MSBuild exited with {process.ExitCode} for '{projectFile}' ({configuration}). {diagnostics} {output}");
+
+        try
+        {
+            using var json = JsonDocument.Parse(output);
+            return json.RootElement.Clone();
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException(
+                $"Invalid MSBuild JSON for '{projectFile}' ({configuration}). {diagnostics} {output}", exception);
+        }
     }
 
     public static ProjectFileSnapshot Load(string projectName)

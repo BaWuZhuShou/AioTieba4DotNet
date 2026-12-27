@@ -13,6 +13,46 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class OnlineArchitectureContractTests
 {
     [TestMethod]
+    public void BuildDirectoriesAreWholeSegments()
+    {
+        Assert.IsTrue(RepositoryPaths.IsBuildArtifact("a/obj/X.cs"));
+        Assert.IsTrue(RepositoryPaths.IsBuildArtifact(@"a\bin\X.cs"));
+        Assert.IsTrue(RepositoryPaths.IsBuildArtifact(@"TestResults\run/X.cs"));
+        Assert.IsTrue(RepositoryPaths.IsBuildArtifact("a/BIN/X.cs"));
+        Assert.IsFalse(RepositoryPaths.IsBuildArtifact("a/object/X.cs"));
+        Assert.IsFalse(RepositoryPaths.IsBuildArtifact(@"a\Binary\X.cs"));
+        Assert.IsFalse(RepositoryPaths.IsBuildArtifact("a/MyTestResults/X.cs"));
+    }
+
+    [TestMethod]
+    public void MissingOrWrongScenarioAssemblyCannotFallBack()
+    {
+        var missingPath = Path.Combine(AppContext.BaseDirectory, "missing-online.dll");
+        var missing = Assert.ThrowsExactly<FileNotFoundException>(() => ScenarioAssembly.Resolve(
+            missingPath, OnlineTestProjectTopology.Online, "Release"));
+        Assert.Contains(missingPath, missing.Message);
+        Assert.Contains("Release", missing.Message);
+
+        var invalidPath = RepositoryPaths.GetSolutionPath();
+        var invalid = Assert.ThrowsExactly<InvalidDataException>(() => ScenarioAssembly.Resolve(
+            invalidPath, OnlineTestProjectTopology.Online, "Release"));
+        Assert.Contains(invalidPath, invalid.Message);
+        Assert.Contains("Release", invalid.Message);
+        Assert.IsInstanceOfType<BadImageFormatException>(invalid.InnerException);
+
+        var governance = typeof(OnlineArchitectureContractTests).Assembly;
+        var wrongName = Assert.ThrowsExactly<InvalidDataException>(() => ScenarioAssembly.Resolve(
+            governance.Location, OnlineTestProjectTopology.Online, "Release"));
+        Assert.Contains(governance.Location, wrongName.Message);
+        Assert.Contains(OnlineTestProjectTopology.Online, wrongName.Message);
+
+        var wrongConfiguration = Assert.ThrowsExactly<InvalidDataException>(() => ScenarioAssembly.Resolve(
+            governance.Location, OnlineTestProjectTopology.Governance, "OtherConfiguration"));
+        Assert.Contains(governance.Location, wrongConfiguration.Message);
+        Assert.Contains("OtherConfiguration", wrongConfiguration.Message);
+    }
+
+    [TestMethod]
     public void SolutionMembershipContainsCurrentProjectShells()
     {
         var solutionText = File.ReadAllText(RepositoryPaths.GetSolutionPath());
@@ -32,40 +72,25 @@ public sealed class OnlineArchitectureContractTests
     }
 
     [TestMethod]
-    public void ProjectShellsContainMinimalSourceAndNewReferencesOnly()
+    public void ProjectShellsContainSourceFiles()
     {
-        var productReference = "..\\AioTieba4DotNet\\AioTieba4DotNet.csproj";
-        var platformReference = "..\\AioTieba4DotNet.Tests.Platform\\AioTieba4DotNet.Tests.Platform.csproj";
-
         foreach (var projectName in OnlineTestProjectTopology.ProjectNames)
         {
-            var sourceFiles = Directory.EnumerateFiles(
-                    RepositoryPaths.GetProjectDirectory(projectName),
-                    "*.cs",
-                    SearchOption.AllDirectories)
-                .Where(static path => !path.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase))
-                .Where(static path => !path.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase))
-                .Where(static path => !path.Contains("\\TestResults\\", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-
+            var sourceFiles = OnlineTestProjectTopology.GetSourceFiles(projectName);
             Assert.IsNotEmpty(sourceFiles, $"Project '{projectName}' should keep at least one source file in its shell.");
         }
+    }
 
-        CollectionAssert.AreEqual(
-            System.Array.Empty<string>(),
-            ProjectFileSnapshot.Load(OnlineTestProjectTopology.Platform).ProjectReferences,
-            "The platform support project should remain a plain class library with no project-to-project dependencies.");
-        CollectionAssert.AreEqual(
-            new[] { productReference, platformReference },
-            ProjectFileSnapshot.Load(OnlineTestProjectTopology.Governance).ProjectReferences);
-
-        foreach (var projectName in OnlineTestProjectTopology.ScenarioProjectNames)
-        {
-            CollectionAssert.AreEqual(
-                new[] { productReference, platformReference },
-                ProjectFileSnapshot.Load(projectName).ProjectReferences,
-                $"Project '{projectName}' should reference only the product and platform owners.");
-        }
+    [TestMethod]
+    public void DiscoveredScenariosComeFromTheBuildManifest()
+    {
+        var manifest = Path.Combine(AppContext.BaseDirectory, "online-target.txt");
+        var targets = File.ReadAllLines(manifest);
+        Assert.HasCount(1, targets);
+        Assert.IsTrue(Path.IsPathFullyQualified(targets[0]), manifest);
+        var assemblies = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests
+            .Select(test => test.TestClass.Assembly.Location).Distinct().ToArray();
+        CollectionAssert.AreEqual(targets, assemblies);
     }
 
     [TestMethod]
