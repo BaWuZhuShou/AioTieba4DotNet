@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using AioTieba4DotNet.Tests.Platform.Contracts;
-using AioTieba4DotNet.Tests.Platform.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -59,39 +58,11 @@ public sealed class UserAndMessageSurfaceContractTests
 
     private static IDisposable CreateClient()
     {
-        var libraryAssembly = LoadLibraryAssembly();
+        var libraryAssembly = typeof(TiebaClient).Assembly;
         var clientType = GetRequiredType(libraryAssembly, "AioTieba4DotNet.TiebaClient");
         var client = clientType.GetConstructor([typeof(string), typeof(string)])?.Invoke([null, null]);
         Assert.IsNotNull(client, "Expected to create the public TiebaClient through its credential/guest constructor.");
         return (IDisposable)client;
-    }
-
-    private static Assembly LoadLibraryAssembly()
-    {
-        var candidatePaths = new[]
-        {
-            Path.Combine(
-                RepositoryPaths.GetProjectDirectory(OnlineTestProjectTopology.Online),
-                "bin",
-                "Release",
-                "net10.0",
-                "AioTieba4DotNet.dll"),
-            Path.Combine(
-                RepositoryPaths.GetProjectDirectory("AioTieba4DotNet"),
-                "bin",
-                "Release",
-                "net10.0",
-                "AioTieba4DotNet.dll")
-        };
-
-        var libraryPath = candidatePaths.FirstOrDefault(File.Exists);
-        if (libraryPath is null)
-        {
-            Assert.Fail(
-                $"Expected a built library assembly at one of: {string.Join(", ", candidatePaths)}. Build the Release online or library output before running this offline surface contract.");
-        }
-
-        return Assembly.LoadFrom(libraryPath);
     }
 
     private static Type GetRequiredType(Assembly assembly, string fullName)

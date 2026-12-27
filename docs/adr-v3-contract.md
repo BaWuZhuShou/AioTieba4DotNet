@@ -11,8 +11,8 @@
 
 `docs/related/parity.md` 已经承担 upstream parity truth，但 v3 仍需要一个**明确的产品契约定义**：
 
-- 当前仓库仍然多目标构建 `net8.0` / `net9.0` / `net10.0`
-- 现有文档仍主要描述 v2 故事
+- v2 曾同时支持 `net8.0`、`net9.0` 和 `net10.0`。
+- v3 最初以 `net10.0` 为目标，现增加 `net11.0` 支持，并保留 .NET 10 应用的接入方式。
 - 仓库仍需要围绕 build、coverage、session/transport、public API、docs 和 migration 做持续实现与治理
 - 如果支持矩阵、coverage scope 和 public-surface policy 没有先明确下来，后续工作就会反复重新做产品决策，而不是围绕既定契约推进实现
 
@@ -22,9 +22,9 @@
 
 | 主题 | v3 冻结决策 | 直接含义 |
 | --- | --- | --- |
-| 支持 TFM | **`net10.0` only** | v3 明确放弃 `net8.0` / `net9.0` 兼容责任。 |
-| 语言版本策略 | **显式固定 `LangVersion=14.0`** | 使用稳定 C# 14；不得使用 `latest`、`preview` 或“跟随 SDK 漂移”的语言策略。 |
-| 语法/BCL 使用策略 | **允许直接使用稳定 .NET 10 / C# 14 语法与 BCL** | 不再为了 `net8` / `net9` 保留兼容性折中写法、polyfill 偏好或 API 回避。 |
+| 支持 TFM | **`net10.0` 和 `net11.0`** | NuGet 包为两个目标提供一致的公开 API。 |
+| 语言版本策略 | **按目标使用稳定的 C# 14 和 C# 15** | 语言版本与目标框架对应，禁止 `latest` 和 `preview`。 |
+| 语法与基础类库 | **共享源码须支持两个目标** | .NET 11 专属特性限定在对应目标的实现中。 |
 | coverage gate scope | **只统计维护中的手写产品/工具代码** | 只覆盖 `AioTieba4DotNet/**` 与 `ProtoGenerator/**` 的非生成代码；排除 generated protobuf、tests、docs、`aiotieba/`。 |
 | 核心产品形态 | **保留 `TiebaClient`、DI 注册、factory、modules 作为核心 user-facing shape** | v3 仍然是 root client + DI/factory + module-oriented business API 的产品，而不是 raw transport/core 产品。 |
 | breaking-change policy | **允许重塑 v2 签名/契约，但不得在后续任务里再发明新的 public-surface principle** | 后续任务可以 reshape API，但不能把产品模型改成另一种哲学。 |
@@ -33,42 +33,20 @@
 
 ### 2.1 目标框架
 
-v3 的支持矩阵定义为：
+同一个 NuGet 包中包含两个目标框架的程序集。NuGet 会根据应用项目的目标框架选择程序集。已有 .NET 10 应用可继续使用 `net10.0`，无需为此升级运行时。v3 不再支持 `net8.0` 和 `net9.0`。
 
-- `net10.0`
-
-以下结论同样属于冻结范围：
-
-- `net8.0` **不是** v3 支持矩阵的一部分
-- `net9.0` **不是** v3 支持矩阵的一部分
-- 后续实现与文档不得把 “暂时继续保留 net8/net9，等以后再说” 当成默认策略
-- 任何为了 `net8` / `net9` 留下的兼容性折中代码、条件分支、替代 API 选择、文档措辞或测试矩阵，都不再属于 v3 policy
+仓库使用 `global.json` 指定的 .NET 11 SDK 构建。生成器 `ProtoGenerator` 在 .NET 11 上运行，生成的源码参与库的两个目标构建。
 
 ### 2.2 语言版本
 
-仓库语言版本策略定义为：
+| 目标框架 | C# 语言版本 | NuGet 包内的库文件 |
+| --- | --- | --- |
+| `net10.0` | `14.0` | `lib/net10.0/AioTieba4DotNet.dll` |
+| `net11.0` | `15.0` | `lib/net11.0/AioTieba4DotNet.dll` |
 
-- `<LangVersion>14.0</LangVersion>`
+### 2.3 共享实现与目标特定实现
 
-具体规则：
-
-1. 必须使用**显式稳定 pin**，而不是 `latest`。
-2. 必须使用稳定语言版本，而不是 `preview`。
-3. 后续 build 或 solution 调整不得把“由安装的 SDK 自动决定语言级别”当成可接受策略。
-
-### 2.3 .NET 10 / C# 14 现代化边界
-
-v3 明确允许直接使用：
-
-- 稳定的 .NET 10 BCL
-- 稳定的 C# 14 语法与语言特性
-- 只对 `net10.0` 成立的简化实现与 API 选择
-
-这意味着：
-
-- 不需要为了旧 TFM 保留低版本替代实现
-- 不需要为了旧 TFM 避免使用稳定新 API
-- 不需要在文档中继续承诺 `net8` / `net9` 兼容 cutover
+共享实现使用两个目标都支持的语法和 API。若某项优化依赖 C# 15 或 .NET 11 新增的类型，只在 `net11.0` 下编译该实现，并为 `net10.0` 保留等价行为。两套程序集应保持相同的公开签名、默认值和异常契约。
 
 ## 3. Coverage scope
 
@@ -167,7 +145,7 @@ v3 **不是** “保留 v2 每一个签名不动”的版本。后续任务可�
 | 分类 | 定义 | v3 适用对象 |
 | --- | --- | --- |
 | Retain | 保留为产品故事或对外承诺的一部分 | root client、DI registration、factory、module-oriented business API |
-| Remove | 从 v3 policy 中明确移除，不再承担兼容责任 | `net8.0` / `net9.0` 支持义务、为旧 TFM 保留的折中策略、把 `docs/archive/todo.md` 当 scope truth |
+| Remove | 从 v3 policy 中明确移除，不再承担兼容责任 | `net8.0` / `net9.0` 支持义务、把 `docs/archive/todo.md` 当 scope truth |
 | Reshape | 仍保留为产品能力，但允许 intentional breaking redesign | public signatures、module 边界、options/models/exceptions/enums 的具体 shape |
 | Internalize | 可以存在于实现中，但不再是 consumer contract | raw transport cores、session/auth internals、dispatcher internals、generated protobuf/request artifacts |
 
@@ -182,7 +160,7 @@ v3 **不是** “保留 v2 每一个签名不动”的版本。后续任务可�
 ### 5.2 明确 remove 的内容
 
 - `net8.0` / `net9.0` 兼容责任
-- “为了多 TFM，先不用 .NET 10 / C# 14 稳定特性”的默认约束
+- 仅为 `net8.0` / `net9.0` 提供的兼容分支
 - “后续任务再决定到底支持哪些 TFM / 语言版本 / coverage 范围”的自由度
 - 把 `docs/todo.md` 继续当作 parity 或 contract truth
 
@@ -208,8 +186,8 @@ v3 **不是** “保留 v2 每一个签名不动”的版本。后续任务可�
 
 | breaking area | 是否允许 | 规则 |
 | --- | --- | --- |
-| 从多 TFM 收口到 `net10.0` | Yes | 这是 v3 已冻结的产品决策，不是待讨论事项。 |
-| 从 floating / implicit language policy 收口到 `LangVersion=14.0` | Yes | 必须显式稳定 pin。 |
+| 结束对 `net8.0` 和 `net9.0` 的支持 | Yes | v3 保留 `net10.0` 并支持 `net11.0`。 |
+| 按目标框架指定语言版本 | Yes | 分别使用 C# 14 和 C# 15。 |
 | 清理 v2 public signatures / options / models / exceptions | Yes | 允许 intentional break，但必须纳入 migration inventory。 |
 | 调整 module 边界、拆分/合并/新增 parity-driven module family | Yes | 前提是仍属于 client-first、module-oriented 模型。 |
 | 重做 transport/session/auth internal architecture | Yes | 只要不把 raw internals 暴露成新的 consumer contract。 |
@@ -222,7 +200,7 @@ v3 **不是** “保留 v2 每一个签名不动”的版本。后续任务可�
 | --- | --- | --- |
 | 继续保留 `net8.0` / `net9.0` 作为 v3 支持矩阵 | Forbidden | 与本 ADR 冻结结论冲突。 |
 | 使用 `LangVersion=latest` / `preview` 作为仓库语言策略 | Forbidden | 会让 build policy 随 SDK 漂移。 |
-| 因为旧 TFM 兼容顾虑而禁止使用稳定 .NET 10 / C# 14 | Forbidden | v3 已明确放弃这类 compromise behavior。 |
+| 只在其中一个目标公开新接口 | Forbidden | 两个目标的调用方应能使用相同的公开 API。 |
 | 把 generated protobuf、tests、docs、`aiotieba/` 纳入 coverage denominator | Forbidden | 与 coverage scope freeze 冲突。 |
 | 重新发明 transport-first、core-first、generated-type-first public API | Forbidden | 与 v3 public product shape 冲突。 |
 | 后续工作单方面更改 migration guide 的章节骨架 | Forbidden | 迁移结构由本 ADR 定义。 |
@@ -252,7 +230,7 @@ v3 文档层级定义为：
 
 | 工作范围 | 现在已经不需要重新决定的事情 | 约束结果 |
 | --- | --- | --- |
-| 3 / 7 / 22 | TFM 与语言版本策略 | 可以直接按 `net10.0` + `LangVersion=14.0` 设计 solution/build/release，不必保留 `net8` / `net9` compromise。 |
+| 3 / 7 / 22 | TFM 与语言版本策略 | 在构建和打包时同时检查第 2 节规定的两个目标。 |
 | 4 | coverage denominator | 可以只围绕维护中的手写产品/工具代码设计 total line/branch gates。 |
 | 6 / 10 / 11-17 | public-surface policy 与 internalization boundary | 可以重塑 API 与 transport/session internals，但不能离开 client/module/factory/DI 形态，也不能把 raw seams 重新公开。 |
 | 20 / 21 | docs truth hierarchy 与 migration guide structure | 可以直接围绕 parity ledger + 本 ADR + migration skeleton 更新文档，无需再争论 scope authority。 |

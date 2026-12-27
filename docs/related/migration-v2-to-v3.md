@@ -6,7 +6,7 @@
 
 ## 先看结论
 
-- v3 只支持 `net10.0`
+- v3 支持 `net10.0` 和 `net11.0`，两个目标的公开 API 一致。
 - 客户端创建方式没有重学成本，还是 `TiebaClient`、`ITiebaClient`、`AddAioTiebaClient(...)`、`ITiebaClientFactory`
 - 公开模块稳定为六个边界：`Forums`、`Threads`、`Users`、`Admins`、`Messages`、`Client`
 - 消息业务统一走 `client.Messages`
@@ -14,17 +14,15 @@
 - `client.Client` 只保留生命周期与初始化职责
 - 公开名称做了统一整理，旧名称只在这份迁移文档里保留作对照
 
-## 1. 先升级运行环境
+## 1. 检查运行环境
 
 ### v3 的要求
 
-- 目标框架固定为 `net10.0`
-- 仓库语言版本固定为 `C# 14`
-- 不再为 `net8.0` 或 `net9.0` 保留兼容承诺
+NuGet 包同时提供 `net10.0` 和 `net11.0` 程序集。已有 .NET 10 项目可以保留原目标框架。如果要从源码构建本仓库，请按 `global.json` 安装 .NET 11 SDK。
 
 ### 你要做的事
 
-1. 先把消费方项目升级到 .NET 10 SDK 和目标框架。
+1. 如果项目仍使用 `net8.0` 或 `net9.0`，先将其迁移到 `net10.0` 或 `net11.0`，并确认部署环境支持所选版本。
 2. 清理为了旧目标框架保留的条件编译和兼容分支。
 3. 再处理模块入口和公开名称替换。
 
@@ -196,7 +194,7 @@ await client.Admins.DelBawuAsync("你的吧名", "目标用户 portrait", BawuTy
 
 ## 6. 推荐升级顺序
 
-1. 升级目标框架到 `net10.0`。
+1. 确认目标框架为 `net10.0` 或 `net11.0`。
 2. 保持原有客户端创建方式不变。
 3. 先修正模块归属：把消息调用迁到 `client.Messages`，把 admin 和 bawu 调用迁到 `client.Admins`。
 4. 再按本文表格替换公开方法名和 DTO 名。

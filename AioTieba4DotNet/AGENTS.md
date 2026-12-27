@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-This directory contains the maintained v3 .NET 10 library. Public callers come in through `TiebaClient`, `ITiebaClient`,
+This directory contains the v3 library for .NET 10 and .NET 11. Public callers come in through `TiebaClient`, `ITiebaClient`,
 `AddAioTiebaClient(...)`, and `ITiebaClientFactory`, then work through six public modules: `Forums`, `Threads`, `Users`,
 `Admins`, `Messages`, and `Client`.
 
@@ -27,7 +27,7 @@ AioTieba4DotNet/
 
 ## PUBLIC SURFACE BASELINE
 
-- v3 supports `net10.0` only.
+- v3 targets `net10.0` and `net11.0` with the same public API. Shared code must compile on both targets. Only use features that require C# 15 or .NET 11 in the `net11.0` implementation.
 - Public entrypoints remain `TiebaClient`, `ITiebaClient`, `AddAioTiebaClient(...)`, `ITiebaClientFactory`, and
   `TiebaClientFactory`.
 - Public module families are `Forums`, `Threads`, `Users`, `Admins`, `Messages`, and `Client`.

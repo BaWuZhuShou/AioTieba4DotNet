@@ -20,7 +20,7 @@ jobs:
             -   name: Setup .NET SDK
                 uses: actions/setup-dotnet@v5
                 with:
-                    dotnet-version: 10.x
+                    dotnet-version: 11.x
 
             -   name: Restore dependencies
                 run: dotnet restore AioTieba4DotNet.sln --nologo
@@ -64,7 +64,7 @@ jobs:
             -   name: Setup .NET SDK
                 uses: actions/setup-dotnet@v5
                 with:
-                    dotnet-version: 10.x
+                    dotnet-version: 11.x
 
             -   name: Initialize CodeQL
                 uses: github/codeql-action/init@v3

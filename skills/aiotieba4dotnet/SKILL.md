@@ -50,7 +50,7 @@ description: "正确使用已发布的 AioTieba4DotNet 库完成贴吧相关开�
 
 ## 公开 API 规则
 
-- 当前活动产品线是 v3，只支持 `net10.0`。
+- 当前活动产品线是 v3，支持 `net10.0` 和 `net11.0`。示例代码应匹配用户项目的目标框架。
 - `Messages` 负责 inbox、私信、吧群消息、已读状态和 push 解析。
 - `Client` 只负责生命周期初始化，例如 WebSocket 初始化、ZId 初始化和同步状态。
 - `GetProfileAsync(...)` 和 `GetHomepageAsync(...)` 是两类独立的用户读取接口。
@@ -104,7 +104,7 @@ description: "正确使用已发布的 AioTieba4DotNet 库完成贴吧相关开�
 
 - 不要教调用方直接使用内部的 `Api/*`、`Transport/*`、`Session/*`、`Protocols/*` 或生成的 protobuf 类型。
 - 不要把消息能力重新归到 `client.Client`。
-- 不要声称 v3 支持 `net8.0`、`net9.0` 或多目标框架。
+- 不要声称 v3 支持 `net8.0` 或 `net9.0`，也不要要求已有 .NET 10 应用为使用 NuGet 包而升级到 .NET 11。
 - 不要虚构包里并不存在的公开 API、传输模式或行为。
 - 不要只给方法名列表却不给可落地的调用示例，除非用户明确只要索引。
 

@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Net;
@@ -10,7 +9,6 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Tests.Platform.Contracts;
-using AioTieba4DotNet.Tests.Platform.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -222,9 +220,7 @@ public sealed class ClientLifecycleAndCompositionContractTests
         Assert.AreEqual("Stoken cannot be supplied without Bduss.", exception.Message);
     }
 
-    private static Assembly LibraryAssembly => _libraryAssembly ??= LoadLibraryAssembly();
-
-    private static Assembly? _libraryAssembly;
+    private static Assembly LibraryAssembly => typeof(TiebaClient).Assembly;
 
     private static DisposableLease CreateClientViaCredentialConstructor(string? bduss, string? stoken)
     {
@@ -364,10 +360,10 @@ public sealed class ClientLifecycleAndCompositionContractTests
 
     private static ReflectionServiceProviderHandle CreateServiceProvider(Action<object>? configureOptions = null)
     {
-        LoadSupportAssembly("Microsoft.Extensions.DependencyInjection.Abstractions");
-        LoadSupportAssembly("Microsoft.Extensions.DependencyInjection");
-        LoadSupportAssembly("Microsoft.Extensions.Http");
-        LoadSupportAssembly("Microsoft.Extensions.Options");
+        Assembly.Load("Microsoft.Extensions.DependencyInjection.Abstractions");
+        Assembly.Load("Microsoft.Extensions.DependencyInjection");
+        Assembly.Load("Microsoft.Extensions.Http");
+        Assembly.Load("Microsoft.Extensions.Options");
 
         var services = Activator.CreateInstance(GetRequiredTypeFromLoadedAssemblies(
             "Microsoft.Extensions.DependencyInjection.ServiceCollection"));
@@ -448,41 +444,6 @@ public sealed class ClientLifecycleAndCompositionContractTests
             Expression.Convert(parameter, typeof(object)));
         var delegateType = typeof(Action<>).MakeGenericType(optionsType);
         return Expression.Lambda(delegateType, invoke, parameter).Compile();
-    }
-
-    private static Assembly LoadLibraryAssembly()
-    {
-        var candidatePaths = new[]
-        {
-            Path.Combine(
-                RepositoryPaths.GetProjectDirectory(OnlineTestProjectTopology.Online),
-                "bin",
-                "Release",
-                "net10.0",
-                "AioTieba4DotNet.dll"),
-            Path.Combine(
-                RepositoryPaths.GetProjectDirectory("AioTieba4DotNet"),
-                "bin",
-                "Release",
-                "net10.0",
-                "AioTieba4DotNet.dll")
-        };
-
-        var libraryPath = candidatePaths.FirstOrDefault(File.Exists);
-        if (libraryPath is null)
-        {
-            Assert.Fail(
-                $"Expected a built library assembly at one of: {string.Join(", ", candidatePaths)}. Build the Release online or library output before running this offline surface contract.");
-        }
-
-        return Assembly.LoadFrom(libraryPath);
-    }
-
-    private static Assembly LoadSupportAssembly(string assemblyName)
-    {
-        return AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(assembly =>
-                   string.Equals(assembly.GetName().Name, assemblyName, StringComparison.Ordinal))
-               ?? Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(LibraryAssembly.Location)!, $"{assemblyName}.dll"));
     }
 
     private static Type FindRequiredType(string fullName)

@@ -120,7 +120,7 @@ using var client = new TiebaClient(new TiebaOptions
 - `Messages` 现在负责消息读取、私信、吧群消息、已读状态和推送通知解析
 - `Admins` 现在负责吧务和后台管理操作
 - `Client` 只保留生命周期方法
-- v3 只支持 `net10.0`
+- 检查应用项目的 `TargetFramework`，v3 支持 `net10.0` 和 `net11.0`
 
 ## 文档路径改了之后，应该从哪里继续找
 

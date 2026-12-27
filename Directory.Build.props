@@ -1,8 +1,10 @@
 <Project>
     <PropertyGroup>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <TargetFramework Condition="'$(TargetFramework)' == '' And '$(TargetFrameworks)' == ''">net10.0</TargetFramework>
-        <LangVersion>14.0</LangVersion>
+        <TargetFrameworks Condition="'$(MSBuildProjectName)' == 'AioTieba4DotNet'">net10.0;net11.0</TargetFrameworks>
+        <TargetFramework Condition="'$(TargetFramework)' == '' And '$(TargetFrameworks)' == ''">net11.0</TargetFramework>
+        <LangVersion Condition="'$(TargetFramework)' == 'net10.0'">14.0</LangVersion>
+        <LangVersion Condition="'$(TargetFramework)' == 'net11.0'">15.0</LangVersion>
         <Deterministic>true</Deterministic>
         <DeterministicSourcePaths>true</DeterministicSourcePaths>
         <DebugType>portable</DebugType>

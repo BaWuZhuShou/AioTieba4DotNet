@@ -1,6 +1,6 @@
 # AioTieba4DotNet
 
-面向 .NET 10 的异步贴吧客户端库，适合在 .NET 应用中完成贴吧读取、用户资料查询、消息处理，以及常见的吧务管理任务。
+面向 .NET 10 和 .NET 11 的异步贴吧客户端库，适合在 .NET 应用中完成贴吧读取、用户资料查询、消息处理，以及常见的吧务管理任务。
 
 [![NuGet version (AioTieba4DotNet)](https://img.shields.io/nuget/v/AioTieba4DotNet.svg?style=flat-square)](https://www.nuget.org/packages/AioTieba4DotNet/)
 [![CodeQL](https://github.com/BaWuZhuShou/AioTieba4DotNet/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/BaWuZhuShou/AioTieba4DotNet/actions/workflows/codeql-analysis.yml)
@@ -15,6 +15,8 @@
 - 完成吧务团队、权限、封禁、日志和申诉处理
 
 ## 安装
+
+同一个 NuGet 包提供 `net10.0` 和 `net11.0` 两个版本的程序集，公开 API 一致。已有 .NET 10 项目可以直接安装，无需升级目标框架。
 
 ```shell
 dotnet add package AioTieba4DotNet
@@ -72,6 +74,7 @@ npx skills add https://github.com/BaWuZhuShou/AioTieba4DotNet/tree/master/skills
 
 ## 开发与贡献
 
+- 从源码构建仓库需要 .NET 11 SDK，具体版本与匹配规则见 `global.json`。
 - 任何 API 的参数语义、请求打包、响应解析和错误处理，都应优先对齐 Python
   版 [aiotieba](https://github.com/lumina37/aiotieba)。
 - 修改 `.proto` 后，请运行 `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`，不要手改生成的 `.cs` 文件。

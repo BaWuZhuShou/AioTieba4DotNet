@@ -1,19 +1,19 @@
 {
-    "version": 1,
-    "dependencies": {
-        "net10.0": {
-            "Google.Protobuf": {
-                "type": "Direct",
-                "requested": "[3.33.3, )",
-                "resolved": "3.33.3",
-                "contentHash": "ZkghmDjhnSS26gL1GbaMpl/8Uj/azE24xZunN36pGplYIj2xI6OBZUCe5LVoj18D2mcMJBBjUSjJMceyAPybNQ=="
-            },
-            "Google.Protobuf.Tools": {
-                "type": "Direct",
-                "requested": "[3.33.3, )",
-                "resolved": "3.33.3",
-                "contentHash": "RW5qBLqw4Z6or3TF9GFz7GrBxEhyPi9r/ZiUHZTNSORivkHTCQQUA4Vk09QwuIZBl2TqkkCDjtnlihQ3s1Phrw=="
-            }
-        }
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "Google.Protobuf": {
+        "type": "Direct",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Google.Protobuf.Tools": {
+        "type": "Direct",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "XpfV4xzUz4CsjNEHUoTVnOB5CF8N9NF1NApfi6CBBoNnm4l+vsrAqRYvmpb3j9aDEIu1/C5QW4ELe2flM98ucA=="
+      }
     }
+  }
 }

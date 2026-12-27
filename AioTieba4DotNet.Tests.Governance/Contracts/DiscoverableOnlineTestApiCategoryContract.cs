@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Versioning;
 using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Tests.Platform.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -14,7 +15,8 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 [ExcludeFromCodeCoverage]
 public static class DiscoverableOnlineTestApiCategoryContract
 {
-    private const string TargetFramework = "net10.0";
+    private static readonly string TargetFramework = "net" + new FrameworkName(
+        typeof(DiscoverableOnlineTestApiCategoryContract).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName).Version;
 
     public static readonly DiscoverableOnlineTestApiCategoryUsage[] DiscoverableTests = LoadDiscoverableTests();
 
@@ -126,7 +128,7 @@ public static class DiscoverableOnlineTestApiCategoryContract
     private static string[] ToDistinctArray(IEnumerable<string> values)
     {
         var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> seen = [with(StringComparer.Ordinal)];
 
         foreach (var value in values)
         {

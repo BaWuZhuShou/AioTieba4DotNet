@@ -4,11 +4,11 @@
 
 ## 1. 运行环境
 
-- SDK: `.NET 10`
+- 项目目标框架可选 `net10.0` 或 `net11.0`，请安装支持该目标框架的 SDK。
 - 包: `AioTieba4DotNet`
 - 公开入口: `TiebaClient`、`ITiebaClient`、`AddAioTiebaClient(...)`、`ITiebaClientFactory`
 
-如果你刚开始接入，建议先用控制台程序或最小样例跑通只读调用，再把同一套代码接到应用里的 DI 或多账号场景。
+NuGet 会按项目的目标框架选择程序集。已有 .NET 10 应用无需升级到 .NET 11，下面的示例适用于两个版本。
 
 ## 2. 安装
 

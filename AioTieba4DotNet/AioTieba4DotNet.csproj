@@ -8,12 +8,14 @@
         <Nullable>enable</Nullable>
         <UserSecretsId>8bd67551-0cb1-4639-b33c-d5f2f082615d</UserSecretsId>
         <VersionPrefix>3.0.0</VersionPrefix>
-        <Description>面向 .NET 10 的 AioTieba v3 异步贴吧客户端。</Description>
+        <Description>面向 .NET 10 和 .NET 11 的 AioTieba v3 异步贴吧客户端。</Description>
         <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
         <RepositoryUrl>https://github.com/BaWuZhuShou/AioTieba4DotNet.git</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageProjectUrl>https://github.com/BaWuZhuShou/AioTieba4DotNet</PackageProjectUrl>
         <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+        <EnablePackageValidation>true</EnablePackageValidation>
+        <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <IncludeSymbols>true</IncludeSymbols>
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
@@ -24,7 +26,7 @@
         <DebugType>full</DebugType>
         <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
         <DebugSymbols>true</DebugSymbols>
-        <DocumentationFile>bin\Release\AioTieba4DotNet.xml</DocumentationFile>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
     </PropertyGroup>
 
     <ItemGroup>

@@ -4,8 +4,9 @@
 
 ## 1. 产品线与范围
 - 当前维护线是 **v3**。
-- 当前支持矩阵是 **`net10.0` only**。
-- 不要在任何活动 guide、说明或发布规则里继续声称 `net8.0`、`net9.0`、multi-target，或仍在维护 v2 发布线。
+- v3 库的 NuGet 包同时提供 `net10.0` 和 `net11.0` 程序集，两者的公开 API 保持一致。
+- 仓库使用 `global.json` 指定的 .NET 11 SDK。两个目标分别使用 C# 14 和 C# 15，共享源码须在两者下编译通过。
+- 当前支持范围不包含 `net8.0`、`net9.0` 或 v2 发布线。
 - `aiotieba/` 只用于 upstream 行为比对，不属于交付中的 .NET 产品，不属于 coverage scope，也不是 release scope。
 
 ## 2. 公开契约基线
@@ -86,11 +87,11 @@
 
 ## 10. 版本与发布规则
 - 版本判断围绕 NuGet 使用者看到的公开契约、支持的 TFM、文档承诺和可观察行为。
-- 目标框架支持的变化属于版本策略的一部分。对当前 v3 而言，`net10.0` 是唯一活动支持面。
+- 变更目标框架时要评估对现有 NuGet 用户的影响。发布前检查主包包含两个目标的程序集。
 - 正式发布仍然使用 `vMAJOR.MINOR.PATCH` 标签驱动，发布工作流从标签取得版本号。
 - 如果改动触碰公开签名、公开异常契约、文档承诺、默认行为或支持矩阵，先按 SemVer 判断，再决定 release notes 和 migration 文案是否需要更新。
 
 ## 11. 维护动作要求
 - 当稳定规则发生变化时，先更新实现附近的局部 guide，再把跨目录都成立的部分回写到本文件。
 - 避免把同一大段规则复制到 repo root、library、testing、generator 多处。每个 guide 只写它自己该负责的范围。
-- 如果活动 guide 出现 stale guidance，例如 v2、多目标框架、旧 tests project、把 `docs/archive/todo.md` 当真源，或继续声明旧 flat docs IA，应该优先修正。
+- 如果活动 guide 出现 stale guidance，例如 v2、过期的目标框架、旧 tests project、把 `docs/archive/todo.md` 当真源，或继续声明旧 flat docs IA，应该优先修正。
