@@ -11,6 +11,7 @@ namespace AioTieba4DotNet.Api.Profile.GetUInfoProfile;
 /// </summary>
 /// <typeparam name="T">请求参数类型 (支持 int/long 作为 uid，或 string 作为 portrait/用户名)</typeparam>
 /// <param name="httpCore">Http 核心组件</param>
+/// <param name="wsCore">用于发送 WebSocket 请求的核心组件。</param>
 internal sealed class GetUInfoProfile<T>(ITiebaHttpCore httpCore, ITiebaWsCore wsCore)
 {
     private const int Cmd = 303012;

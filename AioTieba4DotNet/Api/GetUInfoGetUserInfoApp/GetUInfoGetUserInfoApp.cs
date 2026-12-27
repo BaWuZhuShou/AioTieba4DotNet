@@ -10,6 +10,7 @@ namespace AioTieba4DotNet.Api.GetUInfoGetUserInfoApp;
 ///     获取用户基础信息的 API (App端)
 /// </summary>
 /// <param name="httpCore">Http 核心组件</param>
+/// <param name="wsCore">用于发送 WebSocket 请求的核心组件。</param>
 internal sealed class GetUInfoGetUserInfoApp(ITiebaHttpCore httpCore, ITiebaWsCore wsCore)
 {
     private const int Cmd = 303024;
