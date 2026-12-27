@@ -34,22 +34,22 @@ public sealed class PublicApiBaselineContractTests
     {
         var snapshot = PublicApiSnapshot.Create([typeof(SignatureFixture)]);
         var method = Line(snapshot, "method ", " Parameters ");
-        StringAssert.Contains(method, "value:System.Int32& in=False out=False optional=False");
-        StringAssert.Contains(method, "input:System.Int32& in=True out=False");
-        StringAssert.Contains(method, "output:System.Int32& in=False out=True");
-        StringAssert.Contains(method, "count:System.Int32 in=False out=False optional=True default=7");
-        StringAssert.Contains(method, "text:System.String in=False out=False optional=True default=\"a\\nb\"");
-        StringAssert.Contains(method, "cancellationToken:System.Threading.CancellationToken in=False out=False optional=True default=null");
-        StringAssert.Contains(Line(snapshot, "method ", " Many "), "System.ParamArrayAttribute");
-        StringAssert.Contains(Line(snapshot, "method ", " Price "), "default=1.25");
-        StringAssert.Contains(Line(snapshot, "method ", " Returns "), "returns=<return>:System.String");
-        StringAssert.Contains(Line(snapshot, "property ", ".NullableItems "), "nullability=NotNull/NotNull<Nullable/Nullable>");
-        StringAssert.Contains(Line(snapshot, "property ", ".NonNullableItems "), "nullability=NotNull/NotNull<NotNull/NotNull>");
-        StringAssert.Contains(Line(snapshot, "property ", ".Restricted "), "| set=private");
-        StringAssert.Contains(Line(snapshot, "property ", ".Initial "), "System.Runtime.CompilerServices.IsExternalInit");
-        StringAssert.Contains(Line(snapshot, "property ", ".Item "), "index=(index:System.Int32");
-        StringAssert.Contains(Line(snapshot, "property ", ".Serialized "), "System.Text.Json.Serialization.JsonPropertyNameAttribute(System.String:\"wire_name\")");
-        StringAssert.Contains(Line(snapshot, "property ", ".Serialized "), "System.Text.Json.Serialization.JsonIgnoreAttribute(){property:Condition=System.Text.Json.Serialization.JsonIgnoreCondition:3}");
+        Assert.Contains("value:System.Int32& in=False out=False optional=False", method);
+        Assert.Contains("input:System.Int32& in=True out=False", method);
+        Assert.Contains("output:System.Int32& in=False out=True", method);
+        Assert.Contains("count:System.Int32 in=False out=False optional=True default=7", method);
+        Assert.Contains("text:System.String in=False out=False optional=True default=\"a\\nb\"", method);
+        Assert.Contains("cancellationToken:System.Threading.CancellationToken in=False out=False optional=True default=null", method);
+        Assert.Contains("System.ParamArrayAttribute", Line(snapshot, "method ", " Many "));
+        Assert.Contains("default=1.25", Line(snapshot, "method ", " Price "));
+        Assert.Contains("returns=<return>:System.String", Line(snapshot, "method ", " Returns "));
+        Assert.Contains("nullability=NotNull/NotNull<Nullable/Nullable>", Line(snapshot, "property ", ".NullableItems "));
+        Assert.Contains("nullability=NotNull/NotNull<NotNull/NotNull>", Line(snapshot, "property ", ".NonNullableItems "));
+        Assert.Contains("| set=private", Line(snapshot, "property ", ".Restricted "));
+        Assert.Contains("System.Runtime.CompilerServices.IsExternalInit", Line(snapshot, "property ", ".Initial "));
+        Assert.Contains("index=(index:System.Int32", Line(snapshot, "property ", ".Item "));
+        Assert.Contains("System.Text.Json.Serialization.JsonPropertyNameAttribute(System.String:\"wire_name\")", Line(snapshot, "property ", ".Serialized "));
+        Assert.Contains("System.Text.Json.Serialization.JsonIgnoreAttribute(){property:Condition=System.Text.Json.Serialization.JsonIgnoreCondition:3}", Line(snapshot, "property ", ".Serialized "));
     }
 
     [TestMethod]
@@ -59,21 +59,21 @@ public sealed class PublicApiBaselineContractTests
             typeof(GenericFixture<>), typeof(GenericFixture<>.Nested<>), typeof(FixtureEnum), typeof(SignatureFixture),
             typeof(SignatureFixture).GetNestedType("ProtectedNested", BindingFlags.NonPublic)!, typeof(IProducer<>)
         ]);
-        StringAssert.Contains(Line(snapshot, "type ", "+GenericFixture`1<"), "!T:ReferenceTypeConstraint, DefaultConstructorConstraint constraints=[System.IDisposable]");
-        StringAssert.Contains(Line(snapshot, "type ", "+Nested`1<"), "declaring=AioTieba4DotNet.Tests.Governance.Contracts.PublicApiBaselineContractTests+GenericFixture`1<!T>");
-        StringAssert.Contains(Line(snapshot, "type ", "+IProducer`1<"), "!T:Covariant");
-        StringAssert.Contains(Line(snapshot, "type ", "+FixtureEnum "), "underlying=System.UInt64");
-        StringAssert.Contains(Line(snapshot, "field ", ".Maximum "), "value=18446744073709551615");
-        StringAssert.Contains(Line(snapshot, "field ", ".Answer "), "literal=True");
-        StringAssert.Contains(Line(snapshot, "field ", ".Answer "), "value=42");
-        StringAssert.Contains(Line(snapshot, "field ", ".State "), "protected internal");
-        StringAssert.Contains(Line(snapshot, "ctor ", "+SignatureFixture "), "protected .ctor");
-        StringAssert.Contains(Line(snapshot, "event ", ".Changed "), "add={public add_Changed");
-        StringAssert.Contains(Line(snapshot, "method ", " op_Addition "), "static=True");
-        StringAssert.Contains(Line(snapshot, "method ", " Convert "), "!!TResult:NotNullableValueTypeConstraint, DefaultConstructorConstraint");
-        StringAssert.Contains(Line(snapshot, "method ", " Convert "), "values:System.String[,]");
-        StringAssert.Contains(Line(snapshot, "method ", " Returns "), "virtual=True");
-        StringAssert.Contains(Line(snapshot, "type ", "+ProtectedNested "), "nested protected");
+        Assert.Contains("!T:ReferenceTypeConstraint, DefaultConstructorConstraint constraints=[System.IDisposable]", Line(snapshot, "type ", "+GenericFixture`1<"));
+        Assert.Contains("declaring=AioTieba4DotNet.Tests.Governance.Contracts.PublicApiBaselineContractTests+GenericFixture`1<!T>", Line(snapshot, "type ", "+Nested`1<"));
+        Assert.Contains("!T:Covariant", Line(snapshot, "type ", "+IProducer`1<"));
+        Assert.Contains("underlying=System.UInt64", Line(snapshot, "type ", "+FixtureEnum "));
+        Assert.Contains("value=18446744073709551615", Line(snapshot, "field ", ".Maximum "));
+        Assert.Contains("literal=True", Line(snapshot, "field ", ".Answer "));
+        Assert.Contains("value=42", Line(snapshot, "field ", ".Answer "));
+        Assert.Contains("protected internal", Line(snapshot, "field ", ".State "));
+        Assert.Contains("protected .ctor", Line(snapshot, "ctor ", "+SignatureFixture "));
+        Assert.Contains("add={public add_Changed", Line(snapshot, "event ", ".Changed "));
+        Assert.Contains("static=True", Line(snapshot, "method ", " op_Addition "));
+        Assert.Contains("!!TResult:NotNullableValueTypeConstraint, DefaultConstructorConstraint", Line(snapshot, "method ", " Convert "));
+        Assert.Contains("values:System.String[,]", Line(snapshot, "method ", " Convert "));
+        Assert.Contains("virtual=True", Line(snapshot, "method ", " Returns "));
+        Assert.Contains("nested protected", Line(snapshot, "type ", "+ProtectedNested "));
         Assert.IsFalse(snapshot.Contains("Hidden", StringComparison.Ordinal));
     }
 
@@ -129,14 +129,18 @@ public sealed class PublicApiBaselineContractTests
             Assert.IsNotNull(PublicApiSnapshot.Difference(nullableSnapshot, requiredSnapshot), nullable.Name);
         }
 
-        StringAssert.Contains(PublicApiSnapshot.Create([typeof(NullableBase)]),
-            "System.Runtime.CompilerServices.NullableAttribute(System.Byte[]:[System.Byte:0,System.Byte:2])");
-        StringAssert.Contains(PublicApiSnapshot.Create([typeof(INullableBase)]),
-            "interface-nullability=[AioTieba4DotNet.Tests.Governance.Contracts.PublicApiBaselineContractTests+IProducer`1<System.String>:0100");
-        StringAssert.Contains(PublicApiSnapshot.Create([typeof(NullableConstraint<>)]),
-            "constraint-nullability=[System.Collections.Generic.IEnumerable`1<System.String>:0100");
-        StringAssert.Contains(PublicApiSnapshot.Create([typeof(AioTieba4DotNet.Models.Forums.RoomList)]),
-            "System.Runtime.CompilerServices.NullableAttribute");
+        Assert.Contains(
+            "System.Runtime.CompilerServices.NullableAttribute(System.Byte[]:[System.Byte:0,System.Byte:2])",
+            PublicApiSnapshot.Create([typeof(NullableBase)]));
+        Assert.Contains(
+            "interface-nullability=[AioTieba4DotNet.Tests.Governance.Contracts.PublicApiBaselineContractTests+IProducer`1<System.String>:0100",
+            PublicApiSnapshot.Create([typeof(INullableBase)]));
+        Assert.Contains(
+            "constraint-nullability=[System.Collections.Generic.IEnumerable`1<System.String>:0100",
+            PublicApiSnapshot.Create([typeof(NullableConstraint<>)]));
+        Assert.Contains(
+            "System.Runtime.CompilerServices.NullableAttribute",
+            PublicApiSnapshot.Create([typeof(AioTieba4DotNet.Models.Forums.RoomList)]));
     }
 
     private static string Line(string snapshot, string prefix, string fragment) => snapshot.Split('\n')

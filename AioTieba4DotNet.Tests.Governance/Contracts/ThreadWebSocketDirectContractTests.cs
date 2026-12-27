@@ -47,7 +47,7 @@ public sealed class ThreadWebSocketDirectContractTests
 
         Assert.AreEqual(0, httpCore.SendAppProtoCount, "Direct WS execution must not touch HTTP fallback helpers.");
         Assert.AreEqual(1, wsCore.SendCount, "Direct WS execution should send exactly one websocket request.");
-        StringAssert.Contains(exception.Message, "empty get-threads payload");
+        Assert.Contains("empty get-threads payload", exception.Message);
     }
 
     [TestMethod]
@@ -116,7 +116,7 @@ public sealed class ThreadWebSocketDirectContractTests
 
         Assert.AreEqual(0, httpCore.SendAppProtoCount, "Direct WS execution must not touch HTTP fallback helpers.");
         Assert.AreEqual(1, wsCore.SendCount, "Direct WS execution should send exactly one websocket request.");
-        StringAssert.Contains(exception.Message, "invalid get-threads payload");
+        Assert.Contains("invalid get-threads payload", exception.Message);
     }
 
     [TestMethod]
@@ -176,7 +176,7 @@ public sealed class ThreadWebSocketDirectContractTests
 
         await api.RequestWsAsync(ThreadId, 1, 10, (int)PostSortType.Asc, false, false, 2, true);
         var requestWithoutPreviewComments = PbPageReqIdl.Parser.ParseFrom(wsCore.LastWsData);
-        Assert.AreEqual(string.Empty, requestWithoutPreviewComments.Data.Common.BDUSS,
+        Assert.IsEmpty(requestWithoutPreviewComments.Data.Common.BDUSS,
             "Get-posts should only carry BDUSS when preview comments are requested.");
         Assert.AreEqual(0, requestWithoutPreviewComments.Data.WithFloor);
 
@@ -223,7 +223,7 @@ public sealed class ThreadWebSocketDirectContractTests
 
         Assert.AreEqual(0, httpCore.SendAppProtoCount, "Direct WS execution must not touch HTTP fallback helpers.");
         Assert.AreEqual(1, wsCore.SendCount, "Direct WS execution should send exactly one websocket request.");
-        StringAssert.Contains(exception.Message, "empty get-posts payload");
+        Assert.Contains("empty get-posts payload", exception.Message);
     }
 
     [TestMethod]
@@ -244,7 +244,7 @@ public sealed class ThreadWebSocketDirectContractTests
 
         Assert.AreEqual(0, httpCore.SendAppProtoCount, "Direct WS execution must not touch HTTP fallback helpers.");
         Assert.AreEqual(1, wsCore.SendCount, "Direct WS execution should send exactly one websocket request.");
-        StringAssert.Contains(exception.Message, "invalid get-posts payload");
+        Assert.Contains("invalid get-posts payload", exception.Message);
     }
 
     [TestMethod]

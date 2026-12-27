@@ -69,8 +69,8 @@ public sealed class MappingCoverageContractTests
 
         Assert.AreEqual(0, mapped.TiebaUid);
         Assert.AreEqual(0f, mapped.Age);
-        Assert.AreEqual(string.Empty, mapped.Sign);
-        Assert.AreEqual(string.Empty, mapped.Ip);
+        Assert.IsEmpty(mapped.Sign);
+        Assert.IsEmpty(mapped.Ip);
         Assert.IsFalse(mapped.IsVip);
         Assert.IsFalse(mapped.IsGod);
         Assert.AreEqual(PrivLike.Public, mapped.PrivLike);
@@ -176,7 +176,7 @@ public sealed class MappingCoverageContractTests
         });
 
         Assert.IsFalse(missing.Enabled);
-        Assert.AreEqual(string.Empty, missing.State);
+        Assert.IsEmpty(missing.State);
         Assert.IsTrue(present.Enabled);
         Assert.AreEqual("thread state", present.State);
     }
@@ -224,7 +224,7 @@ public sealed class MappingCoverageContractTests
         });
 
         Assert.AreEqual("pb title", pbLink.Title);
-        Assert.AreEqual(string.Empty, pbLink.Text);
+        Assert.IsEmpty(pbLink.Text);
         Assert.AreEqual("about:blank", pbLink.RawUrl.ToString());
         Assert.AreEqual("abstract title", abstractLink.Title);
         Assert.AreEqual("./relative", abstractLink.Text);
