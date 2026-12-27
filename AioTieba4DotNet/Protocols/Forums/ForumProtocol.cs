@@ -3,7 +3,6 @@ using AioTieba4DotNet.Api.GetDislikeForums;
 using AioTieba4DotNet.Api.GetFollowForums;
 using AioTieba4DotNet.Api.GetForum;
 using AioTieba4DotNet.Api.GetForumLevel;
-using AioTieba4DotNet.Api.GetImages;
 using AioTieba4DotNet.Api.GetLastReplyers;
 using AioTieba4DotNet.Api.GetMemberUsers;
 using AioTieba4DotNet.Api.GetRankForums;
@@ -15,17 +14,13 @@ using AioTieba4DotNet.Api.GetSelfInfoInitNickname;
 using AioTieba4DotNet.Api.GetSelfInfoMoIndex;
 using AioTieba4DotNet.Api.GetSquareForums;
 using AioTieba4DotNet.Api.GetStatistics;
-using AioTieba4DotNet.Api.LikeForum;
 using AioTieba4DotNet.Api.SearchExact;
 using AioTieba4DotNet.Api.Sign;
 using AioTieba4DotNet.Api.SignForums;
 using AioTieba4DotNet.Api.SignGrowth;
-using AioTieba4DotNet.Api.UndislikeForum;
-using AioTieba4DotNet.Api.UnlikeForum;
 using AioTieba4DotNet.Models;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Transport;
-using DislikeForumApi = AioTieba4DotNet.Api.DislikeForum.DislikeForum;
 
 namespace AioTieba4DotNet.Protocols;
 
@@ -34,6 +29,9 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
 {
     private readonly ForumIdentityResolver _identityResolver =
         identityResolver ?? throw new ArgumentNullException(nameof(identityResolver));
+
+    private readonly ForumMedia _media = new(dispatcher);
+    private readonly ForumRelations _relations = new(dispatcher, identityResolver);
 
     public Task<ulong> GetFidAsync(string fname, CancellationToken cancellationToken = default)
     {
@@ -57,53 +55,17 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
         return await GetDetailAsync(fid, cancellationToken);
     }
 
-    public async Task<bool> FollowAsync(ulong fid, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+    public Task<bool> FollowAsync(ulong fid, CancellationToken cancellationToken = default)
+        => _relations.FollowAsync(fid, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(FollowAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new LikeForum(session.HttpCore).RequestAsync(fid, ct)),
-            cancellationToken);
-    }
+    public Task<bool> FollowAsync(string fname, CancellationToken cancellationToken = default)
+        => _relations.FollowAsync(fname, cancellationToken);
 
-    public async Task<bool> FollowAsync(string fname, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    public Task<bool> UnfollowAsync(ulong fid, CancellationToken cancellationToken = default)
+        => _relations.UnfollowAsync(fid, cancellationToken);
 
-        await dispatcher.EnsureCanExecuteAsync(nameof(FollowAsync),
-            TiebaOperationCapabilities.HttpOnly(true, true), cancellationToken);
-
-        var fid = await GetFidAsync(fname, cancellationToken);
-        return await FollowAsync(fid, cancellationToken);
-    }
-
-    public async Task<bool> UnfollowAsync(ulong fid, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(UnfollowAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new UnlikeForum(session.HttpCore).RequestAsync(fid, ct)),
-            cancellationToken);
-    }
-
-    public async Task<bool> UnfollowAsync(string fname, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        await dispatcher.EnsureCanExecuteAsync(nameof(UnfollowAsync),
-            TiebaOperationCapabilities.HttpOnly(true, true), cancellationToken);
-
-        var fid = await GetFidAsync(fname, cancellationToken);
-        return await UnfollowAsync(fid, cancellationToken);
-    }
+    public Task<bool> UnfollowAsync(string fname, CancellationToken cancellationToken = default)
+        => _relations.UnfollowAsync(fname, cancellationToken);
 
     public async Task<bool> SignAsync(string fname, CancellationToken cancellationToken = default)
     {
@@ -237,81 +199,20 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
         return await GetCidAsync(fname, cname, cancellationToken);
     }
 
-    public async Task<ForumImageBytes> GetImageBytesAsync(string imageUrl,
+    public Task<ForumImageBytes> GetImageBytesAsync(string imageUrl,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var imageUri = ValidateImageUri(imageUrl);
+        => _media.GetImageBytesAsync(imageUrl, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<ForumImageBytes>(
-                nameof(GetImageBytesAsync),
-                TiebaOperationCapabilities.HttpOnly(),
-                (session, ct) => new GetImages(session.HttpCore).RequestBytesAsync(imageUri, ct)),
-            cancellationToken);
-    }
+    public Task<ForumImage> GetImageAsync(string imageUrl, CancellationToken cancellationToken = default)
+        => _media.GetImageAsync(imageUrl, cancellationToken);
 
-    public async Task<ForumImage> GetImageAsync(string imageUrl, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var imageUri = ValidateImageUri(imageUrl);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<ForumImage>(
-                nameof(GetImageAsync),
-                TiebaOperationCapabilities.HttpOnly(),
-                (session, ct) => new GetImages(session.HttpCore).RequestAsync(imageUri, ct)),
-            cancellationToken);
-    }
-
-    public async Task<ForumImage> GetImageByHashAsync(string rawHash, ForumImageSize size = ForumImageSize.Small,
+    public Task<ForumImage> GetImageByHashAsync(string rawHash, ForumImageSize size = ForumImageSize.Small,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequiredText(rawHash, nameof(rawHash));
-        if (!Enum.IsDefined(size))
-            return new ForumImage();
+        => _media.GetImageByHashAsync(rawHash, size, cancellationToken);
 
-        var imageUri = new Uri(size switch
-        {
-            ForumImageSize.Small => $"http://imgsrc.baidu.com/forum/w=720;q=60;g=0/sign=__/{rawHash}.jpg",
-            ForumImageSize.Medium => $"http://imgsrc.baidu.com/forum/w=960;q=60;g=0/sign=__/{rawHash}.jpg",
-            ForumImageSize.Large => $"http://imgsrc.baidu.com/forum/pic/item/{rawHash}.jpg",
-            _ => throw new InvalidOperationException()
-        });
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<ForumImage>(
-                nameof(GetImageByHashAsync),
-                TiebaOperationCapabilities.HttpOnly(),
-                (session, ct) => new GetImages(session.HttpCore).RequestAsync(imageUri, ct)),
-            cancellationToken);
-    }
-
-    public async Task<ForumImage> GetPortraitAsync(string portrait, ForumImageSize size = ForumImageSize.Small,
+    public Task<ForumImage> GetPortraitAsync(string portrait, ForumImageSize size = ForumImageSize.Small,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequiredText(portrait, nameof(portrait));
-        if (!Enum.IsDefined(size))
-            return new ForumImage();
-
-        var path = size switch
-        {
-            ForumImageSize.Small => "n",
-            ForumImageSize.Medium => string.Empty,
-            ForumImageSize.Large => "h",
-            _ => throw new InvalidOperationException()
-        };
-
-        var imageUri = new Uri($"http://tb.himg.baidu.com/sys/portrait{path}/item/{portrait}");
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<ForumImage>(
-                nameof(GetPortraitAsync),
-                TiebaOperationCapabilities.HttpOnly(),
-                (session, ct) => new GetImages(session.HttpCore).RequestAsync(imageUri, ct)),
-            cancellationToken);
-    }
+        => _media.GetPortraitAsync(portrait, size, cancellationToken);
 
     public async Task<ExactSearches> SearchExactAsync(string fname, string query, int pn, int rn,
         ForumSearchType searchType = ForumSearchType.All, bool onlyThread = false,
@@ -530,53 +431,17 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
             cancellationToken);
     }
 
-    public async Task<bool> DislikeAsync(ulong fid, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
+    public Task<bool> DislikeAsync(ulong fid, CancellationToken cancellationToken = default)
+        => _relations.DislikeAsync(fid, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(DislikeAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new DislikeForumApi(session.HttpCore).RequestAsync(fid, ct)),
-            cancellationToken);
-    }
+    public Task<bool> DislikeAsync(string fname, CancellationToken cancellationToken = default)
+        => _relations.DislikeAsync(fname, cancellationToken);
 
-    public async Task<bool> DislikeAsync(string fname, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    public Task<bool> UndislikeAsync(ulong fid, CancellationToken cancellationToken = default)
+        => _relations.UndislikeAsync(fid, cancellationToken);
 
-        await dispatcher.EnsureCanExecuteAsync(nameof(DislikeAsync),
-            TiebaOperationCapabilities.HttpOnly(true), cancellationToken);
-
-        var fid = await GetFidAsync(fname, cancellationToken);
-        return await DislikeAsync(fid, cancellationToken);
-    }
-
-    public async Task<bool> UndislikeAsync(ulong fid, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateForumId(fid);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(UndislikeAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new UndislikeForum(session.HttpCore).RequestAsync(fid, ct)),
-            cancellationToken);
-    }
-
-    public async Task<bool> UndislikeAsync(string fname, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        await dispatcher.EnsureCanExecuteAsync(nameof(UndislikeAsync),
-            TiebaOperationCapabilities.HttpOnly(true), cancellationToken);
-
-        var fid = await GetFidAsync(fname, cancellationToken);
-        return await UndislikeAsync(fid, cancellationToken);
-    }
+    public Task<bool> UndislikeAsync(string fname, CancellationToken cancellationToken = default)
+        => _relations.UndislikeAsync(fname, cancellationToken);
 
     public async Task<DislikeForums> GetDislikeForumsAsync(int pn, int rn,
         CancellationToken cancellationToken = default)
@@ -640,15 +505,6 @@ internal sealed class ForumProtocol(TiebaOperationDispatcher dispatcher, ForumId
     {
         if (!Enum.IsDefined(value))
             throw new ArgumentOutOfRangeException(paramName, value, "Enum value is not supported.");
-    }
-
-    private static Uri ValidateImageUri(string imageUrl)
-    {
-        if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var imageUri) ||
-            (imageUri.Scheme != Uri.UriSchemeHttp && imageUri.Scheme != Uri.UriSchemeHttps))
-            throw new ArgumentException("Image url must be an absolute http/https URL.", nameof(imageUrl));
-
-        return imageUri;
     }
 
     private void EnsureStokenAvailable(string operationName)

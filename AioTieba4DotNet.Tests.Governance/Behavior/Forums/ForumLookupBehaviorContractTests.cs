@@ -1,16 +1,20 @@
 #nullable enable
 using System;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
+using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Transport;
+using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
 
-namespace AioTieba4DotNet.Tests.Governance.Contracts;
+namespace AioTieba4DotNet.Tests.Governance.Behavior.Forums;
 
 [TestClass]
 [TestCategory(OnlineTestContractCategories.Architecture)]
@@ -22,17 +26,43 @@ public sealed class ForumLookupBehaviorContractTests
     private static readonly TimeSpan BarrierTimeout = TimeSpan.FromSeconds(10);
 
     [TestMethod]
-    public async Task GetFidColdThenHotSharesBothDirections()
+    public async Task RepeatedNameResolvesOnce()
     {
         using var transport = new ForumLookupTestTransport();
         using var client = transport.CreateTiebaClient();
+        transport.ExpectFid("sample", 101);
+
+        Assert.AreEqual(101UL, await client.Forums.GetFidAsync("sample"));
+        Assert.AreEqual(101UL, await client.Forums.GetFidAsync("sample"));
+        Assert.AreEqual("sample", await client.Forums.GetFnameAsync(101));
+
+        transport.AssertComplete(ForumLookupTestTransport.FidPath);
+    }
+
+    [TestMethod]
+    public async Task ForumLevelLoadsNicknameThenSelfPageBeforeLevel()
+    {
+        const string nickname = "/c/s/initNickname";
+        const string self = "/mo/q/newmoindex";
+        const string level = "/c/f/forum/getLevelInfo";
+        using var transport = new ForumLookupTestTransport();
+        using var client = transport.CreateTiebaClient(true);
         transport.ExpectFid(ForumName, ForumId);
+        transport.ExpectJson(nickname, """{"error_code":0,"user_info":{"user_name":"tester"}}""");
+        transport.ExpectJson(self, """{"no":0,"data":{"id":33,"name":"tester"}}""");
+        transport.Expect(level, (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(new GetLevelInfoResIdl
+            {
+                Error = new Error(),
+                Data = new GetLevelInfoResIdl.Types.DataRes { UserLevel = 12 }
+            }.ToByteArray())
+        }));
 
-        Assert.AreEqual(ForumId, await client.Forums.GetFidAsync(ForumName));
-        Assert.AreEqual(ForumId, await client.Forums.GetFidAsync(ForumName));
-        Assert.AreEqual(ForumName, await client.Forums.GetFnameAsync(ForumId));
+        var result = await client.Forums.GetForumLevelAsync(ForumName);
 
-        transport.AssertComplete(FidPath);
+        Assert.AreEqual(12, result.UserLevel);
+        transport.AssertComplete(FidPath, nickname, self, level);
     }
 
     [TestMethod]
@@ -332,6 +362,19 @@ public sealed class ForumLookupBehaviorContractTests
         var error = Assert.ThrowsExactly<ArgumentNullException>(() => new ForumIdentityResolver(dispatcher, null!));
 
         Assert.AreEqual("cache", error.ParamName);
+        transport.AssertComplete();
+    }
+
+    [TestMethod]
+    public void ForumRequiresIdentityResolver()
+    {
+        using var transport = new ForumLookupTestTransport();
+        using var session = new TiebaClientSession(new TiebaOptions(), transport.CreateClient(""));
+        var dispatcher = new TiebaOperationDispatcher(session);
+
+        var error = Assert.ThrowsExactly<ArgumentNullException>(() => new ForumProtocol(dispatcher, null!));
+
+        Assert.AreEqual("identityResolver", error.ParamName);
         transport.AssertComplete();
     }
 
