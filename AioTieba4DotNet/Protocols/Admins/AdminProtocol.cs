@@ -18,10 +18,10 @@ using BlockApi = AioTieba4DotNet.Api.Block.Block;
 
 namespace AioTieba4DotNet.Protocols;
 
-internal sealed class AdminProtocol(TiebaOperationDispatcher dispatcher, ForumIdentityResolver identityResolver)
+internal sealed class AdminProtocol(TiebaOperationDispatcher dispatcher, IAdminForumLookup identityResolver)
     : IAdminProtocol
 {
-    private readonly ForumIdentityResolver _identityResolver =
+    private readonly IAdminForumLookup _identityResolver =
         identityResolver ?? throw new ArgumentNullException(nameof(identityResolver));
 
     public async Task<bool> AddBawuAsync(string fname, string userName, BawuType bawuType,

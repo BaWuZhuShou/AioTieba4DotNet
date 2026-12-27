@@ -2,7 +2,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using AioTieba4DotNet.Contracts;
+using AioTieba4DotNet.Protocols;
+using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Platform.Contracts;
+using AioTieba4DotNet.Transport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
 
@@ -319,6 +323,32 @@ public sealed class ForumLookupBehaviorContractTests
     }
 
     [TestMethod]
+    public void ForumIdentityResolverRequiresCache()
+    {
+        using var transport = new ForumLookupTestTransport();
+        using var session = new TiebaClientSession(new TiebaOptions(), transport.CreateClient(""));
+        var dispatcher = new TiebaOperationDispatcher(session);
+
+        var error = Assert.ThrowsExactly<ArgumentNullException>(() => new ForumIdentityResolver(dispatcher, null!));
+
+        Assert.AreEqual("cache", error.ParamName);
+        transport.AssertComplete();
+    }
+
+    [TestMethod]
+    public void AdminRequiresIdentityResolver()
+    {
+        using var transport = new ForumLookupTestTransport();
+        using var session = new TiebaClientSession(new TiebaOptions(), transport.CreateClient(""));
+        var dispatcher = new TiebaOperationDispatcher(session);
+
+        var error = Assert.ThrowsExactly<ArgumentNullException>(() => new AdminProtocol(dispatcher, null!));
+
+        Assert.AreEqual("identityResolver", error.ParamName);
+        transport.AssertComplete();
+    }
+
+    [TestMethod]
     public async Task AdminColdCacheAuthenticatesThenLoadsTbsAndIdBeforeWriteAndWarmsSharedCache()
     {
         using var transport = new ForumLookupTestTransport();
@@ -400,19 +430,22 @@ public sealed class ForumLookupBehaviorContractTests
     }
 
     [TestMethod]
-    public async Task AdminIdentityFailureDoesNotWriteAndRetryReusesOnlySuccessfulTbs()
+    [DataRow("{\"no\":409,\"error\":\"lookup denied\"}", 409, "lookup denied")]
+    [DataRow("{\"no\":0,\"data\":{\"fid\":0}}", -1, "fid is 0!")]
+    public async Task AdminIdentityFailureDoesNotWriteAndRetryReusesOnlySuccessfulTbs(
+        string response, int code, string message)
     {
         using var transport = new ForumLookupTestTransport();
         using var client = transport.CreateTiebaClient(true);
         transport.ExpectJson(LoginPath, LoginBody);
-        transport.ExpectJson(FidPath, "{\"no\":409,\"error\":\"lookup denied\"}");
+        transport.ExpectJson(FidPath, response);
         transport.ExpectFid(ForumName, ForumId);
         ExpectBlock(transport, "101");
 
         var error = await Assert.ThrowsExactlyAsync<TieBaServerException>(
             () => client.Admins.BlockAsync(ForumName, "portrait", 1, "reason"));
-        Assert.AreEqual(409, error.Code);
-        Assert.AreEqual("Code: 409, Message: lookup denied", error.Message);
+        Assert.AreEqual(code, error.Code);
+        Assert.AreEqual($"Code: {code}, Message: {message}", error.Message);
         Assert.IsTrue(await client.Admins.BlockAsync(ForumName, "portrait", 1, "reason"));
 
         transport.AssertComplete(LoginPath, FidPath, FidPath, BlockPath);

@@ -7,7 +7,7 @@ using AioTieba4DotNet.Transport;
 namespace AioTieba4DotNet.Protocols;
 
 internal sealed class ForumIdentityResolver(TiebaOperationDispatcher dispatcher, ForumInfoCache cache)
-    : IForumIdentityResolver
+    : IForumIdentityResolver, IAdminForumLookup
 {
     private readonly ForumInfoCache _cache = cache ?? throw new ArgumentNullException(nameof(cache));
 
@@ -54,7 +54,7 @@ internal sealed class ForumIdentityResolver(TiebaOperationDispatcher dispatcher,
         return detail;
     }
 
-    internal async Task<ulong> ResolveFidForOperationAsync(string operationName,
+    async Task<ulong> IAdminForumLookup.ResolveFidForOperationAsync(string operationName,
         TiebaOperationCapabilities capabilities, string fname, CancellationToken cancellationToken)
     {
         var forumId = _cache.GetForumId(fname);

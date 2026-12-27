@@ -12,6 +12,13 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class ForumLookupArchitectureContractTests
 {
     [TestMethod]
+    public void AdminOnlyAcceptsOperationScopedLookup()
+    {
+        AssertNarrowForumDependencies(typeof(AdminProtocol), typeof(IAdminForumLookup));
+        Assert.HasCount(1, typeof(IAdminForumLookup).GetMethods());
+    }
+
+    [TestMethod]
     public void ThreadAndUserProtocolsDependOnNarrowForumQueries()
     {
         AssertNarrowForumDependencies(typeof(ThreadProtocol),
