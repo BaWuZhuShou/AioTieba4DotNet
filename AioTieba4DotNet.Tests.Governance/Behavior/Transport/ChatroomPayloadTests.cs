@@ -112,14 +112,14 @@ public sealed class ChatroomPayloadTests
     public async Task ConnectedSendPreservesHandshakeLoginOrderAndMapsLoginFields(
         string login, long originId, long uk, string response, bool success)
     {
-        using var stream = await ReplyStream.CreateAsync(Handshake(), JsonReply("""{"errno":null}"""),
+        using var stream = new ReplyStream(Handshake(), JsonReply("""{"errno":null}"""),
             JsonReply(login), JsonReply(response));
         var request = CreateRequest(false, null, -1);
 
         var result = await new BlcpChatroomSender().SendConnectedAsync(stream, request, "fixture-token", default);
 
         Assert.AreEqual(success, result);
-        var frames = await stream.ReadRequestsAsync();
+        var frames = stream.GetRequests();
         Assert.HasCount(4, frames);
         var handshake = RpcData.Parser.ParseFrom(AssertRpc(frames[0], 1, 1)).LcmRequest;
         Assert.AreEqual(frames[0].Meta.CorrelationId, handshake.LogId);
@@ -153,12 +153,12 @@ public sealed class ChatroomPayloadTests
     [DataRow("success", 1)]
     public async Task RejectedHandshakeStopsBeforeLogin(string message, int code)
     {
-        using var stream = await ReplyStream.CreateAsync(Handshake(message, code));
+        using var stream = new ReplyStream(Handshake(message, code));
 
         await Assert.ThrowsExactlyAsync<TiebaProtocolException>(() =>
             new BlcpChatroomSender().SendConnectedAsync(stream, CreateRequest(false, null, -1), "fixture-token", default));
 
-        Assert.HasCount(1, await stream.ReadRequestsAsync());
+        Assert.HasCount(1, stream.GetRequests());
     }
 
     [TestMethod]
@@ -166,13 +166,13 @@ public sealed class ChatroomPayloadTests
     [DataRow("{}", "{\"err_code\":6}", 3, "err_code=6")]
     public async Task RejectedLoginStopsBeforeSending(string first, string second, int count, string expected)
     {
-        using var stream = await ReplyStream.CreateAsync(Handshake(), JsonReply(first), JsonReply(second));
+        using var stream = new ReplyStream(Handshake(), JsonReply(first), JsonReply(second));
 
         var error = await Assert.ThrowsExactlyAsync<TiebaProtocolException>(() =>
             new BlcpChatroomSender().SendConnectedAsync(stream, CreateRequest(false, null, -1), "fixture-token", default));
 
         Assert.Contains(expected, error.Message);
-        Assert.HasCount(count, await stream.ReadRequestsAsync());
+        Assert.HasCount(count, stream.GetRequests());
     }
 
     [TestMethod]
@@ -183,21 +183,21 @@ public sealed class ChatroomPayloadTests
     public async Task SendRejectsRpcErrorsBeforeParsingAndDoesNotRetryPayloadErrors(
         string? message, int code, string response, string expected)
     {
-        using var stream = await ReplyStream.CreateAsync(Handshake(), JsonReply("{}"), JsonReply("{}"),
+        using var stream = new ReplyStream(Handshake(), JsonReply("{}"), JsonReply("{}"),
             JsonReply(response, message, code));
 
         var error = await Assert.ThrowsExactlyAsync<TiebaProtocolException>(() =>
             new BlcpChatroomSender().SendConnectedAsync(stream, CreateRequest(false, null, -1), "fixture-token", default));
 
         Assert.Contains(expected, error.Message);
-        Assert.HasCount(4, await stream.ReadRequestsAsync());
+        Assert.HasCount(4, stream.GetRequests());
     }
 
     [TestMethod]
     public async Task CancellationAfterFinalFlushStopsTheResponseReadWithoutResending()
     {
         using var caller = new CancellationTokenSource();
-        using var stream = await ReplyStream.CreateAsync(Handshake(), JsonReply("{}"), JsonReply("{}"),
+        using var stream = new ReplyStream(Handshake(), JsonReply("{}"), JsonReply("{}"),
             JsonReply("""{"err_code":0}"""));
         stream.OnLastFlush = caller.Cancel;
 
@@ -206,7 +206,7 @@ public sealed class ChatroomPayloadTests
                 caller.Token));
 
         Assert.AreEqual(caller.Token, error.CancellationToken);
-        Assert.HasCount(4, await stream.ReadRequestsAsync());
+        Assert.HasCount(4, stream.GetRequests());
     }
 
     private static byte[] AssertRpc((RpcMeta Meta, byte[] Body) frame, long service, long method)
@@ -233,43 +233,46 @@ public sealed class ChatroomPayloadTests
         return (meta, Encoding.UTF8.GetBytes(json));
     }
 
-    private sealed class ReplyStream(byte[] reply, int replyCount) : MemoryStream
+    private sealed class ReplyStream(params (RpcMeta Meta, byte[] Body)[] responses) : MemoryStream
     {
-        private int _read;
-        private int _flushes;
+        private readonly List<(RpcMeta Meta, byte[] Body)> _requests = [];
+        private ReadOnlyMemory<byte> _remainingReply;
         internal Action? OnLastFlush { get; set; }
 
-        internal static async Task<ReplyStream> CreateAsync(params (RpcMeta Meta, byte[] Body)[] responses)
+        public override async Task FlushAsync(CancellationToken cancellationToken)
         {
-            using var stream = new MemoryStream();
-            foreach (var response in responses)
-                await ChatroomFrames.WriteAsync(stream, response.Meta.ToByteArray(), response.Body, default);
-            return new ReplyStream(stream.ToArray(), responses.Length);
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.IsTrue(_remainingReply.IsEmpty, "上一帧回复尚未读完。");
+            Assert.IsTrue(_requests.Count < responses.Length, "发送了预期之外的请求。");
 
-        public override Task FlushAsync(CancellationToken cancellationToken)
-        {
-            if (++_flushes == replyCount)
+            using var sent = new MemoryStream(ToArray());
+            var request = await ChatroomFrames.ReadAsync(sent, cancellationToken);
+            Assert.AreEqual(sent.Length, sent.Position, "每次刷新应恰好写入一帧请求。");
+            SetLength(0);
+            _requests.Add(request);
+
+            var response = responses[_requests.Count - 1];
+            using var frame = new MemoryStream();
+            await ChatroomFrames.WriteAsync(frame, response.Meta.ToByteArray(), response.Body, cancellationToken);
+            _remainingReply = frame.ToArray();
+            if (_requests.Count == responses.Length)
                 OnLastFlush?.Invoke();
-            return Task.CompletedTask;
         }
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var count = Math.Min(buffer.Length, reply.Length - _read);
-            reply.AsMemory(_read, count).CopyTo(buffer);
-            _read += count;
+            Assert.IsFalse(_remainingReply.IsEmpty, $"第 {_requests.Count + 1} 帧请求尚未完整写入并刷新，不能预读回复。");
+            var count = Math.Min(buffer.Length, _remainingReply.Length);
+            _remainingReply[..count].CopyTo(buffer);
+            _remainingReply = _remainingReply[count..];
             return ValueTask.FromResult(count);
         }
 
-        internal async Task<List<(RpcMeta Meta, byte[] Body)>> ReadRequestsAsync()
+        internal List<(RpcMeta Meta, byte[] Body)> GetRequests()
         {
-            using var sent = new MemoryStream(ToArray());
-            var frames = new List<(RpcMeta, byte[])>();
-            while (sent.Position < sent.Length)
-                frames.Add(await ChatroomFrames.ReadAsync(sent, default));
-            return frames;
+            Assert.AreEqual(0L, Length, "发送结束后仍有未刷新的请求数据。");
+            return _requests;
         }
     }
 

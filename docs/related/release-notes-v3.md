@@ -125,9 +125,8 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 4. `pnpm --dir docs install`
 5. `pnpm --dir docs run build`
 6. 构建 Release 解决方案后，运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --no-build` 完成离线验证。两条真实 WebSocket 读取用例已移入 Online 的常规场景
-7. 需要常规在线验证时，在 Bash 运行 `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe"`
-8. 仅在需要受限验证、已开启 `restricted.optIn` 且已配置专用账号、权限和资源时运行 `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted"`
-9. 完整检查 README 和 docs 导航链路
+7. 在线验证须单独授权。按[公开 API 覆盖矩阵](./public-api-coverage-matrix.md)选择 Tier 和 Api，先用 `--list-tests` 预览，再沿用相同的组合筛选执行获准用例。受限场景还须开启 `restricted.optIn` 并配置专用账号、权限和资源。
+8. 完整检查 README 和 docs 导航链路
 
 ## 相关文档
 
