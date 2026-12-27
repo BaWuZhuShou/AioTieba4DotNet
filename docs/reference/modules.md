@@ -2,7 +2,7 @@
 
 这页汇总当前公开 API，适合查入口、签名、职责边界和公开模型类型。第一次接入时先看 [快速开始](/guide/getting-started)；已经知道自己要调用什么时，再把这页当成字典使用。
 
-这页是 consumer-facing cross-check，不是 parity truth。公开对齐台账看 [`docs/related/parity.md`](../related/parity.md)，公开覆盖与 discoverability 规则看 [`docs/related/public-api-coverage-matrix.md`](../related/public-api-coverage-matrix.md)。当前执行模型里，`AioTieba4DotNet.Tests.Online` 是唯一 discoverability-scanned scenario assembly，`AioTieba4DotNet.Tests.Governance` 负责 ordered suite 和 wrapper 路由。本地收敛入口 `pwsh ./scripts/verify-local.ps1 -ValidateOnly` 会把这三份文档作为同一个 canonical docs contract 来校验。
+与上游 Python 版的对应关系见[对齐台账](../related/parity.md)。各接口的测试覆盖情况和可用的 `Api:*` 筛选条件见[公开 API 覆盖矩阵](../related/public-api-coverage-matrix.md)。
 
 除特别说明的同步成员外，下面列出的异步方法都带有尾部参数 `CancellationToken cancellationToken = default`。
 

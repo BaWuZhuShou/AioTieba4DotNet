@@ -116,32 +116,6 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 - online ordered suite 验证通过本地或 agent 环境执行，默认走 `safe`，受限路径只在显式 `restricted` 选择下运行
 - GitHub Actions release gate 在 pack / publish 之前检查 restore、build、codegen 和 packaging
 
-## 本地验证契约
-
-发版前需要保证以下文件齐备并且非空:
-
-- `README.md`
-- `docs/index.md`
-- `docs/guide/getting-started.md`
-- `docs/how-to/forums.md`
-- `docs/how-to/threads.md`
-- `docs/how-to/users.md`
-- `docs/how-to/messages.md`
-- `docs/how-to/admins.md`
-- `docs/reference/modules.md`
-- `docs/guide/advanced.md`
-- `docs/guide/troubleshooting.md`
-- `docs/related/migration-v2-to-v3.md`
-- `docs/related/release-notes-v3.md`
-- `docs/related/parity.md`
-- `docs/archive/todo.md`
-- `AGENTS.md`
-- `.junie/guidelines.md`
-
-此外还要保留本地验证 manifest:
-
-- `.sisyphus/evidence/local-verification.manifest.json`
-
 ## 发布前最小检查清单
 
 1. `dotnet restore --nologo`
@@ -149,10 +123,9 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 3. `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`
 4. `pnpm --dir docs install`
 5. `pnpm --dir docs run build`
-6. `pwsh ./scripts/verify-local.ps1 -ValidateOnly`
-7. `pwsh ./scripts/test-lane.ps1 safe`
-8. 如任务涉及 restricted 场景，再执行 `pwsh ./scripts/test-lane.ps1 restricted`
-9. 完整检查 README 和 docs 导航链路
+6. `pwsh ./scripts/test-lane.ps1 safe`
+7. 如任务涉及 restricted 场景，再执行 `pwsh ./scripts/test-lane.ps1 restricted`
+8. 完整检查 README 和 docs 导航链路
 
 ## 相关文档
 

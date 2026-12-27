@@ -28,7 +28,7 @@
   - `docs/related/migration-v2-to-v3.md`
   - `docs/related/release-notes-v3.md`
   - `docs/related/parity.md`
-- `scripts/verify-local.ps1` 和 `scripts/verify-local.sh` 中的 `requiredDocs` 列表是本地文档契约检查的真源。新增或移除必需 guide 时，必须同步更新脚本、manifest、本地验证契约，以及受影响文档。
+- 新增、移动或删除文档时，同步更新受影响的链接与 `docs/.vitepress/` 中的导航，并在本地构建文档站。
 
 ## 4. upstream 对齐规则
 - 任何 API 的参数语义、请求打包、响应解析、错误处理和可观察行为，都必须优先对齐 Python `aiotieba`。
@@ -47,7 +47,7 @@
 - 当前活动测试拓扑只由这三个项目组成：
   - `AioTieba4DotNet.Tests.Platform`: shared runtime support、环境模板、repo-path helper、执行基类与 support utility
   - `AioTieba4DotNet.Tests.Online`: 唯一 discoverability-scanned runnable scenario assembly，Safe/Restricted 场景位于 `Tiers/`
-  - `AioTieba4DotNet.Tests.Governance`: ordered suite host、topology/discoverability/docs/artifact/wrapper/environment/cleanup contract、retained offline contract test，以及 wrapper-owned `safe` / `restricted` / `sequence-dry-run`
+  - `AioTieba4DotNet.Tests.Governance`: ordered suite host、topology/discoverability/docs/wrapper/environment/cleanup contract、retained offline contract test，以及 wrapper-owned `safe` / `restricted` / `sequence-dry-run`
 - 任何 legacy test directory 或 compatibility shell 都不能再被写成当前 topology truth。
 - 本地和 agent 环境统一通过 `scripts/test-lane.*` 指向 Governance 驱动的 ordered online suite reality，默认 `safe`，显式 `restricted`，可选 `sequence-dry-run` 只输出计划，不恢复旧 lane。
 - `Suite:SafeOrdered` 是默认可执行 truth，顺序固定为：
@@ -65,13 +65,7 @@
 - GitHub Actions 不运行任何 `dotnet test`，也不运行 secret-backed lane。
 - 当前 GitHub Actions gate 只允许以下检查族：`restore`、`build`、`codegen`、`packaging`。
 - `docs/` 文档站是本地 pnpm workspace；依赖安装与站点构建命令固定为 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
-- 测试执行、凭据门控、live cleanup、lane 证据，以及 docs / evidence contract 都属于本地或 agent-run 范围，通过 `scripts/test-lane.*` 与 `scripts/verify-local.*` 管理。
-- 当前保留的本地验证 artifact tuple 只有这四个文件：
-  - `.sisyphus/evidence/parity-truth-freeze.json`
-  - `.sisyphus/evidence/parity-gap-ledger.json`
-  - `.sisyphus/evidence/local-verification.manifest.json`
-  - `.sisyphus/evidence/local-verification.manifest.schema.json`
-- 这四个文件都属于活动验证契约，不能被降级成可选材料，也不要把 task-era evidence 文件写成同级活动 artifact truth。
+- 测试执行、凭据检查、在线操作清理和文档验证均在本地或 agent 环境完成。
 
 ## 8. Coverage scope
 - Coverage truth 是 repo-level total `100/100`，定义在 `Directory.Build.targets`。
@@ -81,7 +75,7 @@
   - 保留的 legacy test-support shell 代码
   - 编译器生成文件，例如 `*.g.cs`、`*.generated.cs`
   - `obj/**`
-- 不要把 docs、`.sisyphus/**`、测试项目、或 `aiotieba/**` 写成 coverage 真源。
+- 不要把 docs、测试项目、或 `aiotieba/**` 写成 coverage 真源。
 
 ## 9. Legacy deletion 规则
 - 旧实现、旧入口、旧说明的删除，必须以当前 v3 公开契约、文档承诺和 release 叙事为边界。

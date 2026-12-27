@@ -77,7 +77,7 @@ npx skills add https://github.com/BaWuZhuShou/AioTieba4DotNet/tree/master/skills
 - 修改 `.proto` 后，请运行 `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`，不要手改生成的 `.cs` 文件。
 - 文档站源码位于 `docs/`，本地构建使用 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
 - 测试 guidance 现在只以三项目拓扑为准：`AioTieba4DotNet.Tests.Platform` 负责共享运行时支撑，`AioTieba4DotNet.Tests.Online` 是唯一 discoverability-scanned scenario assembly，`AioTieba4DotNet.Tests.Governance` 负责 ordered suite、治理契约，以及 `safe` / `restricted` / `sequence-dry-run` wrapper。
-- 本地验证入口包括 `scripts/verify-local.*` 与 `scripts/test-lane.*`。当前保留的 evidence contract 只认 `.sisyphus/evidence/parity-truth-freeze.json`、`.sisyphus/evidence/parity-gap-ledger.json`、`.sisyphus/evidence/local-verification.manifest.json` 和 `.sisyphus/evidence/local-verification.manifest.schema.json`。
+- 本地在线测试的运行方式见 [Governance 测试说明](AioTieba4DotNet.Tests.Governance/README.md)。
 
 ## 开源协议
 

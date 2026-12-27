@@ -208,9 +208,8 @@ await client.Admins.DelBawuAsync("你的吧名", "目标用户 portrait", BawuTy
 至少做下面这些检查：
 
 1. `dotnet build AioTieba4DotNet.sln --configuration Release --no-restore --nologo`
-2. `pwsh ./scripts/verify-local.ps1 -ValidateOnly`
-3. 打开新的导航链路，确认 README -> Getting Started -> How-to -> 进阶 / 排障 可以走通。
-4. 搜索你自己的代码，确认旧别名、旧模块入口和旧 DTO 名都已经替换成当前公开名称。
+2. 打开新的导航链路，确认 README -> Getting Started -> How-to -> 进阶 / 排障 可以走通。
+3. 搜索你自己的代码，确认旧别名、旧模块入口和旧 DTO 名都已经替换成当前公开名称。
 
 ## 8. 相关阅读
 

@@ -92,7 +92,6 @@ v3 明确允许直接使用：
 | generated protobuf 输出 | No | 包括 `*/Protobuf/*.cs` 与其他由 `.proto` 生成的代码。 |
 | `AioTieba4DotNet.Tests/**` | No | 测试项目用于验证，不进入产品/工具 coverage denominator。 |
 | `docs/**` | No | 文档不属于 coverage gate 范围。 |
-| `.sisyphus/**` | No | 计划、证据、notepad 等协作工件不属于 coverage gate 范围。 |
 | `aiotieba/**` | No | upstream Python reference tree 不是维护中的 .NET 产品代码。 |
 
 后续 coverage / CI 任务必须以这个边界设计 line/branch gate，而不是把 generated code、tests 或 docs 混进总体分母。

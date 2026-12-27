@@ -85,9 +85,6 @@ public static class OnlineTestTierCategories
 [ExcludeFromCodeCoverage]
 public static class OnlineTestParityCategories
 {
-    public const string TruthFreeze = "Parity:TruthFreeze";
-    public const string EvidenceSchema = "Parity:EvidenceSchema";
-    public const string Gaps = "Parity:Gaps";
     public const string Wire = "Parity:Wire";
     public const string Signature = "Parity:Signature";
     public const string State = "Parity:State";
@@ -101,9 +98,6 @@ public static class OnlineTestParityCategories
 
     public static readonly string[] All =
     [
-        TruthFreeze,
-        EvidenceSchema,
-        Gaps,
         Wire,
         Signature,
         State,

@@ -138,6 +138,37 @@ public sealed class OnlineArchitectureContractTests
     }
 
     [TestMethod]
+    public void PublicApiCoverageMatrixListsEachDeferredMemberOnce()
+    {
+        var deferredMembers = PublicApiCoverageMatrixContract.Rows
+            .Where(static row => row.Disposition == PublicApiCoverageMatrixContract.DeferredWithRationaleDisposition)
+            .Select(static row => row.ApiMember)
+            .ToArray();
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "`IForumModule.SignAsync(string fname, CancellationToken cancellationToken = default)`",
+                "`IForumModule.SignForumsAsync(CancellationToken cancellationToken = default)`",
+                "`IForumModule.SignGrowthAsync(CancellationToken cancellationToken = default)`",
+                "`IThreadModule.MoveAsync(string fname, long tid, int toTabId, int fromTabId = 0, CancellationToken cancellationToken = default)`",
+                "`IUserModule.RemoveFanAsync(long userId, CancellationToken cancellationToken = default)`",
+                "`IUserModule.SetNicknameAsync(string nickName, CancellationToken cancellationToken = default)`",
+                "`IUserModule.SetProfileAsync(string nickName, string sign, Gender gender, CancellationToken cancellationToken = default)`",
+                "`IMessagesModule.SendChatroomMessageAsync(long chatroomId, ulong forumId, string text, IReadOnlyList<long>? atUserIds = null, int robotCode = -1, CancellationToken cancellationToken = default)`",
+                "`IMessagesModule.SetMessageReadAsync(WsMessage message, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.AddBawuAsync(string fname, string userName, BawuType bawuType, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.DelBawuAsync(string fname, string portrait, BawuType bawuType, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.AddBawuBlacklistAsync(string fname, long userId, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.DelBawuBlacklistAsync(string fname, long userId, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.SetBawuPermAsync(string fname, string portrait, BawuPermType permissions, CancellationToken cancellationToken = default)`",
+                "`IAdminModule.HandleUnblockAppealsAsync(string fname, IReadOnlyList<long> appealIds, bool refuse = false, CancellationToken cancellationToken = default)`"
+            },
+            deferredMembers,
+            "公开 API 覆盖矩阵应逐项列出暂缓在线验证的接口，并说明原因。");
+    }
+
+    [TestMethod]
     public void PublicApiCoverageMatrixRejectsIndirectOfflineDeferredAndUncoveredApiClaims()
     {
         foreach (var row in PublicApiCoverageMatrixContract.Rows)
