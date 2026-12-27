@@ -30,192 +30,158 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
     [TestCategory(OnlineTestApiCategories.ThreadsAddPostAsync)]
     public Task AddPostAsyncDedicatedRootThreadCreatesDisposableReplyAndPublishesCompensationAudit()
     {
-        return ExecuteSafeAsync(
-            "thread write add reply lifecycle",
-            async scope =>
-            {
-                using var client = CreateClient(scope);
-                var operationName = nameof(AddPostAsyncDedicatedRootThreadCreatesDisposableReplyAndPublishesCompensationAudit);
-                var context = ResolveDisposableRootThread(scope, operationName);
-                var replyMarker = CreateReplyMarker();
-
-                // Irreducible exception: Threads.AddPostAsync does not expose the created pid, so the safe scenario
-                // must perform one bounded Threads.GetPostsAsync lookup to register truthful deletion compensation.
-                var createdPost = await CreateDisposableReplyAsync(client, context, replyMarker);
-
-                RegisterReplyDeletionCompensation(scope, client, context, replyMarker, createdPost.Pid, "disposable thread-write reply");
-
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, replyMarker, "reply deleted", expectedArtifactTypes: ["post"]);
-
-                var deletedPost = await FindDisposableReplyAsync(client, context.ThreadId, replyMarker);
-                Assert.IsNull(deletedPost, "Expected the disposable reply to be deleted once compensation completed.");
-            },
-            OnlineExecutionCapability.Authenticated);
+        return ExecuteDisposableReplyAsync(
+            nameof(AddPostAsyncDedicatedRootThreadCreatesDisposableReplyAndPublishesCompensationAudit),
+            deleteDirectly: false);
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsAgreeAsync)]
     public Task AgreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit()
     {
-        return ExecuteSafeAsync(
-            "thread write agree lifecycle",
-            async scope =>
-            {
-                using var client = CreateClient(scope);
-                var operationName = nameof(AgreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit);
-                var context = ResolveDisposableRootThread(scope, operationName);
-
-                var agreeSucceeded = await client.Threads.AgreeAsync(context.ThreadId, context.RootPostId);
-                if (!agreeSucceeded)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: the dedicated root post '{context.RootPostId}' did not accept the agree mutation. Reconfigure the owned root thread so its root post can truthfully prove Threads.AgreeAsync in this environment.");
-                }
-
-                RegisterReplyMutationCompensation(
-                    scope,
-                    "post-agree",
-                    $"{context.ThreadId}:{context.RootPostId}",
-                    $"temporary agree on dedicated thread-write root post '{context.RootPostId}'",
-                    "undo dedicated thread-write root-post agree",
-                    "post unagreed",
-                    cancellationToken => EnsureReplyUnagreedAsync(client, context.ThreadId, context.RootPostId, cancellationToken));
-
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, $"{context.ThreadId}:{context.RootPostId}", ["post unagreed"], expectedArtifactTypes: ["post-agree"]);
-            },
-            OnlineExecutionCapability.Authenticated);
+        return ExecuteReactionAsync(
+            nameof(AgreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit),
+            disagree: false, undoDirectly: false);
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsUnagreeAsync)]
     public Task UnagreeAsyncDedicatedRootThreadRootPostRestoresSetupAgreeAndPublishesCompensationAudit()
     {
-        return ExecuteSafeAsync(
-            "thread write unagree lifecycle",
-            async scope =>
-            {
-                using var client = CreateClient(scope);
-                var operationName = nameof(UnagreeAsyncDedicatedRootThreadRootPostRestoresSetupAgreeAndPublishesCompensationAudit);
-                var context = ResolveDisposableRootThread(scope, operationName);
-                var unagreeSucceeded = await client.Threads.UnagreeAsync(context.ThreadId, context.RootPostId);
-                if (!unagreeSucceeded)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: the dedicated root post '{context.RootPostId}' did not accept the unagree mutation. Reconfigure the owned root thread so its root post starts agreed by the safe account and can truthfully prove Threads.UnagreeAsync in this environment.");
-                }
-
-                RegisterReplyMutationCompensation(
-                    scope,
-                    "post-agree",
-                    $"{context.ThreadId}:{context.RootPostId}",
-                    $"temporary unagree on dedicated thread-write root post '{context.RootPostId}'",
-                    "restore dedicated thread-write root-post agree",
-                    "post re-agreed",
-                    cancellationToken => EnsurePostAgreedAsync(client, context.ThreadId, context.RootPostId, cancellationToken));
-
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, $"{context.ThreadId}:{context.RootPostId}", ["post re-agreed"], expectedArtifactTypes: ["post-agree"]);
-            },
-            OnlineExecutionCapability.Authenticated);
+        return ExecuteReactionAsync(
+            nameof(UnagreeAsyncDedicatedRootThreadRootPostRestoresSetupAgreeAndPublishesCompensationAudit),
+            disagree: false, undoDirectly: true);
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsDisagreeAsync)]
     public Task DisagreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit()
     {
-        return ExecuteSafeAsync(
-            "thread write disagree lifecycle",
-            async scope =>
-            {
-                using var client = CreateClient(scope);
-                var operationName = nameof(DisagreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit);
-                var context = ResolveDisposableRootThread(scope, operationName);
-
-                var disagreeSucceeded = await client.Threads.DisagreeAsync(context.ThreadId, context.RootPostId);
-                if (!disagreeSucceeded)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: the dedicated root post '{context.RootPostId}' did not accept the disagree mutation. Reconfigure the owned root thread so its root post can truthfully prove Threads.DisagreeAsync in this environment.");
-                }
-
-                RegisterReplyMutationCompensation(
-                    scope,
-                    "post-disagree",
-                    $"{context.ThreadId}:{context.RootPostId}",
-                    $"temporary disagree on dedicated thread-write root post '{context.RootPostId}'",
-                    "undo dedicated thread-write root-post disagree",
-                    "post disagree reverted",
-                    cancellationToken => EnsureReplyUndisagreedAsync(client, context.ThreadId, context.RootPostId, cancellationToken));
-
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, $"{context.ThreadId}:{context.RootPostId}", ["post disagree reverted"], expectedArtifactTypes: ["post-disagree"]);
-            },
-            OnlineExecutionCapability.Authenticated);
+        return ExecuteReactionAsync(
+            nameof(DisagreeAsyncDedicatedRootThreadRootPostUsesCompensationAudit),
+            disagree: true, undoDirectly: false);
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsUndisagreeAsync)]
     public Task UndisagreeAsyncDedicatedRootThreadRootPostRestoresSetupDisagreeAndPublishesCompensationAudit()
     {
-        return ExecuteSafeAsync(
-            "thread write undisagree lifecycle",
-            async scope =>
-            {
-                using var client = CreateClient(scope);
-                var operationName = nameof(UndisagreeAsyncDedicatedRootThreadRootPostRestoresSetupDisagreeAndPublishesCompensationAudit);
-                var context = ResolveDisposableRootThread(scope, operationName);
-                var undisagreeSucceeded = await client.Threads.UndisagreeAsync(context.ThreadId, context.RootPostId, false);
-                if (!undisagreeSucceeded)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: the dedicated root post '{context.RootPostId}' did not accept the undisagree mutation. Reconfigure the owned root thread so its root post starts disagreed by the safe account and can truthfully prove Threads.UndisagreeAsync in this environment.");
-                }
-
-                RegisterReplyMutationCompensation(
-                    scope,
-                    "post-disagree",
-                    $"{context.ThreadId}:{context.RootPostId}",
-                    $"temporary undisagree on dedicated thread-write root post '{context.RootPostId}'",
-                    "restore dedicated thread-write root-post disagree",
-                    "post re-disagreed",
-                    cancellationToken => EnsurePostDisagreedAsync(client, context.ThreadId, context.RootPostId, cancellationToken));
-
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, $"{context.ThreadId}:{context.RootPostId}", ["post re-disagreed"], expectedArtifactTypes: ["post-disagree"]);
-            },
-            OnlineExecutionCapability.Authenticated);
+        return ExecuteReactionAsync(
+            nameof(UndisagreeAsyncDedicatedRootThreadRootPostRestoresSetupDisagreeAndPublishesCompensationAudit),
+            disagree: true, undoDirectly: true);
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsDelPostAsync)]
     public Task DelPostAsyncDedicatedRootThreadDeletesDisposableReplyAndPublishesCompensationAudit()
     {
+        return ExecuteDisposableReplyAsync(
+            nameof(DelPostAsyncDedicatedRootThreadDeletesDisposableReplyAndPublishesCompensationAudit),
+            deleteDirectly: true);
+    }
+
+    private Task ExecuteReactionAsync(string operationName, bool disagree, bool undoDirectly)
+    {
         return ExecuteSafeAsync(
-            "thread write delete reply lifecycle",
+            operationName,
             async scope =>
             {
                 using var client = CreateClient(scope);
-                var operationName = nameof(DelPostAsyncDedicatedRootThreadDeletesDisposableReplyAndPublishesCompensationAudit);
+                await using var cleanup = scope.Compensation;
+                var (forumName, threadId, rootPostId) = ResolveDisposableRootThread(scope, operationName);
+                var self = await client.Users.GetSelfInfoAsync();
+                var posts = await client.Threads.GetPostsAsync(threadId);
+                var root = posts.Objs.FirstOrDefault(post => post.Pid == rootPostId && post.Floor == 1);
+
+                // The model exposes aggregate counts only. Use a dedicated, initially neutral root post.
+                if (self.UserId <= 0 || posts.Thread.Tid != threadId || posts.Forum.Fname != forumName
+                    || root is null || root.AuthorId != self.UserId || root.Agree != 0 || root.Disagree != 0)
+                {
+                    Assert.Inconclusive(
+                        $"Skipping {operationName}: the configured forum and thread must contain a dedicated root post owned by the safe account with no reactions.");
+                }
+
+                var applied = disagree
+                    ? await client.Threads.DisagreeAsync(threadId, rootPostId)
+                    : await client.Threads.AgreeAsync(threadId, rootPostId);
+                if (!applied)
+                    Assert.Inconclusive($"Skipping {operationName}: the dedicated root post did not accept the temporary reaction.");
+
+                var artifactId = $"{threadId}:{rootPostId}";
+                var artifactType = disagree ? "post-disagree" : "post-agree";
+                var outcome = disagree ? "post disagree reverted" : "post unagreed";
+                var artifact = cleanup.RecordMutatedArtifact(
+                    OnlineTestFeatureCategories.ThreadWrite, artifactType, artifactId, "temporary root post reaction");
+                var undone = false;
+                cleanup.Register(artifact, "undo temporary root post reaction", outcome, async cancellationToken =>
+                {
+                    if (!undone && !await UndoAsync(cancellationToken))
+                        throw new InvalidOperationException($"Failed to undo {artifactType} on {artifactId}.");
+                });
+
+                if (undoDirectly)
+                {
+                    undone = await UndoAsync(CancellationToken.None);
+                    Assert.IsTrue(undone, "Expected to undo the reaction created by this test.");
+                }
+
+                await cleanup.ExecuteAsync();
+                AssertReplyAudit(scope, artifactId, outcome, artifactType);
+
+                Task<bool> UndoAsync(CancellationToken cancellationToken) => disagree
+                    ? client.Threads.UndisagreeAsync(threadId, rootPostId, cancellationToken: cancellationToken)
+                    : client.Threads.UnagreeAsync(threadId, rootPostId, cancellationToken: cancellationToken);
+            },
+            OnlineExecutionCapability.Authenticated);
+    }
+
+    private Task ExecuteDisposableReplyAsync(string operationName, bool deleteDirectly)
+    {
+        return ExecuteSafeAsync(
+            operationName,
+            async scope =>
+            {
+                using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var context = ResolveDisposableRootThread(scope, operationName);
-                var replyMarker = CreateReplyMarker();
+                var authorId = (await client.Users.GetSelfInfoAsync()).UserId;
+                if (authorId <= 0)
+                    Assert.Inconclusive($"Skipping {operationName}: cannot identify the author of the disposable reply.");
 
-                // Smallest remaining exception: Threads.DelPostAsync needs a concrete reply id, and the safe fixture
-                // contract does not provide a disposable, restorable reply asset. Creating one disposable reply first
-                // is the narrowest truthful setup that preserves repeatable cleanup.
-                var createdPost = await CreateDisposableReplyAsync(client, context, replyMarker);
+                var marker = CreateReplyMarker();
+                var added = await client.Threads.AddPostAsync(context.ForumName, context.ThreadId, marker);
+                Assert.IsTrue(added, "Expected the dedicated root thread to accept a disposable reply.");
 
-                RegisterReplyDeletionCompensation(scope, client, context, replyMarker, createdPost.Pid, "disposable thread-write reply");
+                // AddPostAsync returns no PID. Register the marker before any lookup can fail.
+                var artifact = cleanup.RecordCreatedArtifact(
+                    OnlineTestFeatureCategories.ThreadWrite, "post", marker, $"disposable reply in {context.ThreadId}");
+                Post? reply = null;
+                var deleted = false;
+                cleanup.Register(artifact, "delete disposable thread-write reply", "reply deleted", async cancellationToken =>
+                {
+                    reply ??= await WaitForDisposableReplyAsync(client, context, authorId, marker, shouldExist: true);
+                    if (reply is null)
+                        throw new InvalidOperationException($"Cannot locate disposable reply '{marker}' in thread {context.ThreadId}.");
 
-                var deleted = await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, createdPost.Pid);
-                Assert.IsTrue(deleted, "Expected the dedicated disposable reply to accept a direct delete mutation.");
+                    if (!deleted && !await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, reply.Pid, cancellationToken))
+                        throw new InvalidOperationException($"Failed to delete disposable reply {reply.Pid} from thread {context.ThreadId}.");
 
-                await scope.Compensation.ExecuteAsync();
-                AssertReplyAudit(scope, replyMarker, "reply deleted", expectedArtifactTypes: ["post"]);
+                    var remaining = await WaitForDisposableReplyAsync(client, context, authorId, marker, shouldExist: false);
+                    Assert.IsNull(remaining, "Expected the disposable reply to be deleted once compensation completed.");
+                });
 
-                var deletedPost = await FindDisposableReplyAsync(client, context.ThreadId, replyMarker);
-                Assert.IsNull(deletedPost, "Expected the disposable reply to be deleted once the direct delete mutation completed.");
+                reply = await WaitForDisposableReplyAsync(client, context, authorId, marker, shouldExist: true);
+                Assert.IsNotNull(reply, "Expected the disposable reply to become visible after creation.");
+                Assert.AreEqual(context.ThreadId, reply.Tid);
+                Assert.AreEqual(marker, reply.Content.Text);
+                if (deleteDirectly)
+                {
+                    deleted = await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, reply.Pid);
+                    Assert.IsTrue(deleted, "Expected to delete this test's disposable reply.");
+                }
+
+                await cleanup.ExecuteAsync();
+                AssertReplyAudit(scope, marker, "reply deleted", "post");
             },
             OnlineExecutionCapability.Authenticated);
     }
@@ -234,82 +200,22 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
 
     private static void AssertReplyAudit(
         OnlineExecutionScope scope,
-        string replyMarker,
+        string artifactId,
         string expectedOutcome,
-        string[] expectedArtifactTypes)
-    {
-        AssertReplyAudit(scope, replyMarker, [expectedOutcome], expectedArtifactTypes);
-    }
-
-    private static void AssertReplyAudit(
-        OnlineExecutionScope scope,
-        string replyMarker,
-        string[] expectedOutcomes,
-        string[] expectedArtifactTypes)
+        string expectedArtifactType)
     {
         var audit = scope.Compensation.GetLastAudit();
         Assert.IsNotNull(audit);
-        Assert.IsTrue(audit.Succeeded, "Expected the ThreadWrite safe scenario to reconcile the disposable reply artifacts.");
-        Assert.HasCount(expectedArtifactTypes.Length, audit.RecordedArtifacts);
-        Assert.HasCount(expectedOutcomes.Length, audit.CompensationResults);
+        Assert.IsTrue(audit.Succeeded, "Expected the ThreadWrite scenario to reconcile its temporary changes.");
+        Assert.HasCount(1, audit.RecordedArtifacts);
+        Assert.HasCount(1, audit.CompensationResults);
         Assert.IsEmpty(audit.UnreconciledArtifacts);
-
-        for (var index = 0; index < expectedOutcomes.Length; index++)
-        {
-            Assert.AreEqual(expectedOutcomes[index], audit.CompensationResults[index].CompensationOutcome);
-        }
-
-        foreach (var artifactType in expectedArtifactTypes)
-        {
-            Assert.IsTrue(
-                audit.RecordedArtifacts.Any(artifact => artifact.ArtifactType == artifactType),
-                $"Expected the compensation audit to record the '{artifactType}' artifact.");
-        }
-
+        Assert.AreEqual(artifactId, audit.RecordedArtifacts[0].ArtifactId);
+        Assert.AreEqual(expectedArtifactType, audit.RecordedArtifacts[0].ArtifactType);
+        Assert.AreEqual(expectedOutcome, audit.CompensationResults[0].CompensationOutcome);
         var auditDisplay = string.Join(global::System.Environment.NewLine, audit.ToDisplayLines());
-        Assert.Contains(replyMarker, auditDisplay);
+        Assert.Contains(artifactId, auditDisplay);
         Assert.Contains("unreconciled: none", auditDisplay);
-    }
-
-    private static void RegisterReplyDeletionCompensation(
-        OnlineExecutionScope scope,
-        TiebaClient client,
-        DisposableRootThreadContext context,
-        string replyMarker,
-        long postId,
-        string descriptionPrefix)
-    {
-        var createdArtifact = scope.Compensation.RecordCreatedArtifact(
-            OnlineTestFeatureCategories.ThreadWrite,
-            "post",
-            postId,
-            $"{descriptionPrefix} '{replyMarker}'");
-        scope.Compensation.Register(
-            createdArtifact,
-            "delete disposable thread-write reply",
-            "reply deleted",
-            cancellationToken => EnsureReplyDeletedAsync(client, context, replyMarker, cancellationToken));
-    }
-
-    private static void RegisterReplyMutationCompensation(
-        OnlineExecutionScope scope,
-        string artifactType,
-        string artifactId,
-        string description,
-        string compensationDescription,
-        string compensationOutcome,
-        Func<CancellationToken, ValueTask> compensation)
-    {
-        var mutatedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestFeatureCategories.ThreadWrite,
-            artifactType,
-            artifactId,
-            description);
-        scope.Compensation.Register(
-            mutatedArtifact,
-            compensationDescription,
-            compensationOutcome,
-            compensation);
     }
 
     private static DisposableRootThreadContext ResolveDisposableRootThread(
@@ -325,7 +231,7 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
         if (scope.Safe.Assets.OwnedRootPostId is not > 0)
         {
             Assert.Inconclusive(
-                $"Skipping {operationName}: safe thread-write root-post coverage requires a dedicated owned root post id. Set {OnlineTestEnvironmentVariables.SafeAssetsOwnedRootPostId} so root-post mutations do not derive prerequisites through Threads.GetPostsAsync.");
+                $"Skipping {operationName}: safe thread-write root-post coverage requires a dedicated owned root post id. Set {OnlineTestEnvironmentVariables.SafeAssetsOwnedRootPostId} to the owned first post in that thread.");
         }
 
         if (string.IsNullOrWhiteSpace(scope.Safe.Assets.ForumName))
@@ -340,51 +246,42 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
             scope.Safe.Assets.OwnedRootPostId!.Value);
     }
 
-    private static async Task<Post> CreateDisposableReplyAsync(
+    private static async Task<Post?> WaitForDisposableReplyAsync(
         TiebaClient client,
         DisposableRootThreadContext context,
-        string replyMarker)
-    {
-        var addSucceeded = await client.Threads.AddPostAsync(context.ForumName, context.ThreadId, replyMarker);
-        Assert.IsTrue(addSucceeded, "Expected the dedicated root thread to accept a disposable reply for safe ThreadWrite coverage.");
-
-        var createdPost = await FindDisposableReplyAsync(client, context.ThreadId, replyMarker);
-        Assert.IsNotNull(createdPost, "Expected to locate the disposable reply after it was created so cleanup could be registered immediately.");
-        Assert.AreEqual(context.ThreadId, createdPost.Tid);
-        Assert.Contains(replyMarker, createdPost.Text);
-        return createdPost;
-    }
-
-    private static async Task<Post?> FindDisposableReplyAsync(TiebaClient client, long threadId, string replyMarker)
+        long authorId,
+        string replyMarker,
+        bool shouldExist)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentException.ThrowIfNullOrWhiteSpace(replyMarker);
 
-        for (var attempt = 0; attempt < PostLookupAttempts; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
-            var match = await FindDisposableReplyOnceAsync(client, threadId, replyMarker);
-            if (match is not null)
+            var match = await FindDisposableReplyOnceAsync(client, context, authorId, replyMarker);
+            if ((match is not null) == shouldExist || attempt >= PostLookupAttempts)
                 return match;
 
-            if (attempt < PostLookupAttempts - 1)
-                await Task.Delay(PostLookupDelay);
+            await Task.Delay(PostLookupDelay);
         }
-
-        return null;
     }
 
-    private static async Task<Post?> FindDisposableReplyOnceAsync(TiebaClient client, long threadId, string replyMarker)
+    private static async Task<Post?> FindDisposableReplyOnceAsync(
+        TiebaClient client,
+        DisposableRootThreadContext context,
+        long authorId,
+        string replyMarker)
     {
-        var recentPosts = await client.Threads.GetPostsAsync(threadId, 1, ReplyLookupPageSize, PostSortType.Desc);
-        var recentMatch = FindReplyByMarker(recentPosts, replyMarker);
+        var recentPosts = await client.Threads.GetPostsAsync(context.ThreadId, 1, ReplyLookupPageSize, PostSortType.Desc);
+        var recentMatch = FindReplyByMarker(recentPosts);
         if (recentMatch is not null)
             return recentMatch;
 
         var headPageLimit = Math.Min(Math.Max(recentPosts.Page.TotalPage, 1), ReplyLookupHeadPages);
         for (var page = 2; page <= headPageLimit; page++)
         {
-            var headPage = await client.Threads.GetPostsAsync(threadId, page, ReplyLookupPageSize, PostSortType.Desc);
-            var headMatch = FindReplyByMarker(headPage, replyMarker);
+            var headPage = await client.Threads.GetPostsAsync(context.ThreadId, page, ReplyLookupPageSize, PostSortType.Desc);
+            var headMatch = FindReplyByMarker(headPage);
             if (headMatch is not null)
                 return headMatch;
         }
@@ -395,79 +292,17 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
             if (page <= headPageLimit)
                 continue;
 
-            var tailPage = await client.Threads.GetPostsAsync(threadId, page, ReplyLookupPageSize, PostSortType.Asc);
-            var tailMatch = FindReplyByMarker(tailPage, replyMarker);
+            var tailPage = await client.Threads.GetPostsAsync(context.ThreadId, page, ReplyLookupPageSize, PostSortType.Asc);
+            var tailMatch = FindReplyByMarker(tailPage);
             if (tailMatch is not null)
                 return tailMatch;
         }
 
         return null;
-    }
 
-    private static Post? FindReplyByMarker(Posts posts, string replyMarker)
-    {
-        ArgumentNullException.ThrowIfNull(posts);
-
-        return posts.Objs.FirstOrDefault(post => post.Text.Contains(replyMarker, StringComparison.Ordinal));
-    }
-
-    private static async ValueTask EnsureReplyDeletedAsync(
-        TiebaClient client,
-        DisposableRootThreadContext context,
-        string replyMarker,
-        CancellationToken cancellationToken)
-    {
-        var existingReply = await FindDisposableReplyAsync(client, context.ThreadId, replyMarker);
-        if (existingReply is null)
-            return;
-
-        var deleted = await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, existingReply.Pid, cancellationToken);
-        if (!deleted)
-            throw new InvalidOperationException($"Expected to delete disposable thread-write reply {existingReply.Pid} from thread {context.ThreadId}.");
-    }
-
-    private static async ValueTask EnsureReplyUnagreedAsync(
-        TiebaClient client,
-        long threadId,
-        long postId,
-        CancellationToken cancellationToken)
-    {
-        _ = await client.Threads.UnagreeAsync(threadId, postId, false, cancellationToken);
-    }
-
-    private static async ValueTask EnsurePostAgreedAsync(
-        TiebaClient client,
-        long threadId,
-        long postId,
-        CancellationToken cancellationToken)
-    {
-        var agreed = await client.Threads.AgreeAsync(threadId, postId);
-        if (!agreed)
-        {
-            throw new InvalidOperationException($"Expected to re-agree post {postId} in thread {threadId} during compensation.");
-        }
-    }
-
-    private static async ValueTask EnsureReplyUndisagreedAsync(
-        TiebaClient client,
-        long threadId,
-        long postId,
-        CancellationToken cancellationToken)
-    {
-        _ = await client.Threads.UndisagreeAsync(threadId, postId, false, cancellationToken);
-    }
-
-    private static async ValueTask EnsurePostDisagreedAsync(
-        TiebaClient client,
-        long threadId,
-        long postId,
-        CancellationToken cancellationToken)
-    {
-        var disagreed = await client.Threads.DisagreeAsync(threadId, postId);
-        if (!disagreed)
-        {
-            throw new InvalidOperationException($"Expected to re-disagree post {postId} in thread {threadId} during compensation.");
-        }
+        Post? FindReplyByMarker(Posts posts) => posts.Objs.SingleOrDefault(post =>
+            post.Tid == context.ThreadId && post.Pid > 0 && post.Pid != context.RootPostId
+            && post.AuthorId == authorId && post.Content.Text == replyMarker);
     }
 
     private static string CreateReplyMarker()

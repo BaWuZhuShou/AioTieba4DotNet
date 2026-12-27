@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
@@ -319,8 +320,10 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(FollowAsyncDedicatedTargetUserUsesCompensationAudit);
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var target = RequireDedicatedTargetUser(scope, operationName);
 
+                await RequireUnfollowedTargetAsync(client, target, operationName);
                 var followed = await RunUserSocialOrInconclusiveAsync(() => client.Users.FollowAsync(target.Portrait));
                 if (!followed)
                 {
@@ -330,7 +333,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
 
                 RegisterFollowCompensation(scope, client, target, $"temporary follow of dedicated target portrait '{target.Portrait}'");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleUserAudit(scope, target.Portrait, "user unfollowed", "user-follow");
             },
             OnlineExecutionCapability.Authenticated);
@@ -346,8 +349,10 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(UnfollowAsyncDedicatedTargetUserRestoresSetupFollowAndPublishesCompensationAudit);
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var target = RequireDedicatedTargetUser(scope, operationName);
 
+                await RequireUnfollowedTargetAsync(client, target, operationName);
                 var setupFollowed = await RunUserSocialOrInconclusiveAsync(() => client.Users.FollowAsync(target.Portrait));
                 if (!setupFollowed)
                 {
@@ -357,14 +362,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
 
                 RegisterFollowCompensation(scope, client, target, $"setup follow of dedicated target portrait '{target.Portrait}' before Users.UnfollowAsync coverage");
 
-                var unfollowed = await RunUserSocialOrInconclusiveAsync(() => client.Users.UnfollowAsync(target.Portrait));
-                if (!unfollowed)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated target portrait '{target.Portrait}' did not accept the unfollow mutation after the setup follow state was established.");
-                }
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleUserAudit(scope, target.Portrait, "user unfollowed", "user-follow");
             },
             OnlineExecutionCapability.Authenticated);
@@ -380,7 +378,12 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(SetBlacklistAsyncDedicatedTargetUserUsesCompensationAudit);
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var target = RequireDedicatedTargetUser(scope, operationName);
+
+                var blacklist = await RunUserSocialOrInconclusiveAsync(() => client.Users.GetBlacklistAsync());
+                if (blacklist.Any(user => user.UserId == target.UserId))
+                    Assert.Inconclusive($"Skipping {operationName}: the target is already blacklisted.");
 
                 var blacklisted = await RunUserSocialOrInconclusiveAsync(() => client.Users.SetBlacklistAsync(target.UserId, BlacklistType.All));
                 Assert.IsTrue(blacklisted,
@@ -397,7 +400,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
                     "current blacklist cleared",
                     cancellationToken => ClearCurrentBlacklistAsync(client, target.UserId, cancellationToken));
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
 
                 var audit = scope.Compensation.GetLastAudit();
                 Assert.IsNotNull(audit);
@@ -425,8 +428,10 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(AddBlacklistOldAsyncDedicatedTargetUserUsesCompensationAudit);
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var target = RequireDedicatedTargetUser(scope, operationName);
 
+                await RequireTargetOutsideOldBlacklistAsync(client, target.UserId, operationName);
                 var added = await RunUserSocialOrInconclusiveAsync(() => client.Users.AddBlacklistOldAsync(target.UserId));
                 if (!added)
                 {
@@ -436,7 +441,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
 
                 RegisterBlacklistOldCompensation(scope, client, target.UserId, $"temporary _old blacklist mutation for dedicated target user '{target.UserId}'");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleUserAudit(scope, target.UserId.ToString(CultureInfo.InvariantCulture), "old blacklist cleared", "user-blacklist-old");
             },
             OnlineExecutionCapability.Authenticated);
@@ -452,8 +457,10 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(RemoveBlacklistOldAsyncDedicatedTargetUserRestoresSetupAddAndPublishesCompensationAudit);
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var target = RequireDedicatedTargetUser(scope, operationName);
 
+                await RequireTargetOutsideOldBlacklistAsync(client, target.UserId, operationName);
                 var setupAdded = await RunUserSocialOrInconclusiveAsync(() => client.Users.AddBlacklistOldAsync(target.UserId));
                 if (!setupAdded)
                 {
@@ -463,14 +470,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
 
                 RegisterBlacklistOldCompensation(scope, client, target.UserId, $"setup _old blacklist add for dedicated target user '{target.UserId}' before Users.RemoveBlacklistOldAsync coverage");
 
-                var removed = await RunUserSocialOrInconclusiveAsync(() => client.Users.RemoveBlacklistOldAsync(target.UserId));
-                if (!removed)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated target user '{target.UserId}' did not accept the _old blacklist remove mutation after the setup add state was established.");
-                }
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleUserAudit(scope, target.UserId.ToString(CultureInfo.InvariantCulture), "old blacklist cleared", "user-blacklist-old");
             },
             OnlineExecutionCapability.Authenticated);
@@ -642,6 +642,44 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         return new DedicatedTargetUser(targetUserId, userName, portrait);
     }
 
+    private static async Task RequireUnfollowedTargetAsync(TiebaClient client, DedicatedTargetUser target, string operationName)
+    {
+        var self = await RunUserSocialOrInconclusiveAsync(() => client.Users.GetSelfInfoAsync());
+        if (self.UserId <= 0 || self.UserId == target.UserId || self.Portrait == target.Portrait)
+            Assert.Inconclusive($"Skipping {operationName}: a distinct authenticated user and follow target are required.");
+
+        for (var page = 1; page <= 5; page++)
+        {
+            var follows = await RunUserSocialOrInconclusiveAsync(() => client.Users.GetFollowsAsync(self.UserId, page));
+            if (follows.Any(user => user.UserId == target.UserId || user.Portrait == target.Portrait))
+                Assert.Inconclusive($"Skipping {operationName}: the account already follows the target.");
+
+            if (follows.Page.CurrentPage != page)
+                break;
+            if (!follows.Page.HasMore)
+                return;
+        }
+
+        Assert.Inconclusive($"Skipping {operationName}: could not verify the complete follow list.");
+    }
+
+    private static async Task RequireTargetOutsideOldBlacklistAsync(TiebaClient client, long userId, string operationName)
+    {
+        for (var page = 1; page <= 5; page++)
+        {
+            var blacklist = await RunUserSocialOrInconclusiveAsync(() => client.Users.GetBlacklistOldAsync(page, 20));
+            if (blacklist.Any(user => user.UserId == userId))
+                Assert.Inconclusive($"Skipping {operationName}: the target is already on the old blacklist.");
+
+            if (blacklist.Page.CurrentPage != page)
+                break;
+            if (!blacklist.Page.HasMore)
+                return;
+        }
+
+        Assert.Inconclusive($"Skipping {operationName}: could not verify the complete old blacklist.");
+    }
+
     private static string RequireDedicatedForumSelector(
         OnlineExecutionScope scope,
         string operationName)
@@ -774,7 +812,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             blacklistOldArtifact,
             "clear dedicated target old blacklist",
             "old blacklist cleared",
-            cancellationToken => EnsureOldBlacklistRemovedAsync(client, userId, cancellationToken));
+            cancellationToken => RemoveOldBlacklistAsync(client, userId, cancellationToken));
     }
 
     private static void RegisterFollowCompensation(
@@ -792,58 +830,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             followedArtifact,
             "undo dedicated user follow",
             "user unfollowed",
-            cancellationToken => EnsureTargetUserUnfollowedAsync(client, target, cancellationToken));
-    }
-
-    private static void RegisterRefollowCompensation(
-        OnlineExecutionScope scope,
-        TiebaClient client,
-        DedicatedTargetUser target,
-        string description)
-    {
-        var followedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestFeatureCategories.UserSocial,
-            "user-follow",
-            target.UserId.ToString(CultureInfo.InvariantCulture),
-            description);
-        scope.Compensation.Register(
-            followedArtifact,
-            "restore dedicated user follow",
-            "user followed",
-            cancellationToken => FollowTargetUserAsync(client, target, cancellationToken));
-    }
-
-    private static void RegisterBlacklistOldRestoreCompensation(
-        OnlineExecutionScope scope,
-        TiebaClient client,
-        long userId,
-        string description)
-    {
-        var blacklistOldArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestFeatureCategories.UserSocial,
-            "user-blacklist-old",
-            userId.ToString(CultureInfo.InvariantCulture),
-            description);
-        scope.Compensation.Register(
-            blacklistOldArtifact,
-            "restore dedicated target old blacklist",
-            "old blacklist restored",
-            cancellationToken => AddOldBlacklistAsync(client, userId, cancellationToken));
-    }
-
-    private static async ValueTask FollowTargetUserAsync(
-        TiebaClient client,
-        DedicatedTargetUser target,
-        CancellationToken cancellationToken)
-    {
-        var followed = await RunUserSocialCompensationAsync(
-            cancellationToken => client.Users.FollowAsync(target.Portrait, cancellationToken),
-            cancellationToken);
-        if (!followed)
-        {
-            throw new InvalidOperationException(
-                $"Expected the dedicated target portrait '{target.Portrait}' to be followed during compensation.");
-        }
+            cancellationToken => UnfollowTargetUserAsync(client, target, cancellationToken));
     }
 
     private static async ValueTask UnfollowTargetUserAsync(
@@ -851,45 +838,13 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         DedicatedTargetUser target,
         CancellationToken cancellationToken)
     {
-        var unfollowed = await client.Users.UnfollowAsync(target.Portrait, cancellationToken);
+        var unfollowed = await RunUserSocialCompensationAsync(
+            ct => client.Users.UnfollowAsync(target.Portrait, ct),
+            cancellationToken);
         if (!unfollowed)
         {
             throw new InvalidOperationException(
                 $"Expected the dedicated target portrait '{target.Portrait}' to be unfollowed during compensation.");
-        }
-    }
-
-    private static async ValueTask AddOldBlacklistAsync(
-        TiebaClient client,
-        long userId,
-        CancellationToken cancellationToken)
-    {
-        var added = await client.Users.AddBlacklistOldAsync(userId, cancellationToken);
-        if (!added)
-        {
-            throw new InvalidOperationException(
-                $"Expected the dedicated target user '{userId}' _old blacklist mutation to be restored during compensation.");
-        }
-    }
-
-    private static async ValueTask EnsureTargetUserUnfollowedAsync(
-        TiebaClient client,
-        DedicatedTargetUser target,
-        CancellationToken cancellationToken)
-    {
-        bool unfollowed;
-        try
-        {
-            unfollowed = await client.Users.UnfollowAsync(target.Portrait, cancellationToken);
-        }
-        catch (TieBaServerException exception) when (exception.Code == 2260001)
-        {
-            return;
-        }
-
-        if (!unfollowed)
-        {
-            return;
         }
     }
 
@@ -921,16 +876,6 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
             throw new InvalidOperationException(
                 $"Expected the dedicated target user '{userId}' _old blacklist mutation to be cleared during compensation.");
         }
-    }
-
-    private static async ValueTask EnsureOldBlacklistRemovedAsync(
-        TiebaClient client,
-        long userId,
-        CancellationToken cancellationToken)
-    {
-        _ = await RunUserSocialCompensationAsync(
-            ct => client.Users.RemoveBlacklistOldAsync(userId, ct),
-            cancellationToken);
     }
 
     private static async Task<T> RunUserSocialOrInconclusiveAsync<T>(Func<Task<T>> action)

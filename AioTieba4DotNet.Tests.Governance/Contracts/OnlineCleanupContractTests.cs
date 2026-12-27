@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Tests.Platform.Contracts;
@@ -73,6 +74,49 @@ public sealed class OnlineCleanupContractTests
 
     [TestMethod]
     [TestCategory(OnlineTestContractCategories.Cleanup)]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ScenarioCleansUpOnceBeforeDisposingItsResourceEvenOnEarlyExit(bool exitEarly)
+    {
+        var probe = new CompensationAuditProbe();
+        var resource = new MemoryStream();
+        var cleanupCount = 0;
+
+        async Task RunScenarioAsync()
+        {
+            using var stream = resource;
+            await using var cleanup = probe.Scope;
+            var artifact = cleanup.RecordMutatedArtifact(OnlineTestFeatureCategories.Moderation, "post", 1001L, "hidden post");
+            cleanup.Register(artifact, "restore visibility", "post visible", _ =>
+            {
+                stream.WriteByte(1);
+                cleanupCount++;
+                return ValueTask.CompletedTask;
+            });
+
+            if (exitEarly)
+                Assert.Inconclusive("Simulated missing verification data after a successful write.");
+
+            await cleanup.ExecuteAsync();
+        }
+
+        if (exitEarly)
+            await Assert.ThrowsExactlyAsync<AssertInconclusiveException>(RunScenarioAsync);
+        else
+            await RunScenarioAsync();
+
+        Assert.IsFalse(resource.CanWrite);
+        var audit = probe.PublishedAudit;
+        Assert.IsNotNull(audit);
+        Assert.IsTrue(audit.Succeeded);
+        Assert.HasCount(1, audit.CompensationResults);
+        await probe.DisposeAsync();
+        Assert.AreSame(audit, probe.PublishedAudit);
+        Assert.AreEqual(1, cleanupCount);
+    }
+
+    [TestMethod]
+    [TestCategory(OnlineTestContractCategories.Cleanup)]
     public async Task CompensationLifecycleRemainsPerTestScopedWithoutSharedLedgerState()
     {
         var firstProbe = new CompensationAuditProbe();
@@ -110,6 +154,8 @@ public sealed class OnlineCleanupContractTests
 
     private sealed class CompensationAuditProbe : OnlineSafeExecutionTestBase
     {
+        public OnlineTestCompensationScope Scope => Compensation;
+
         public OnlineCompensationAudit? PublishedAudit => LastCompensationAudit;
 
         public new void ExecuteSafe(

@@ -525,9 +525,13 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(FollowAsyncDedicatedForumNameUsesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumName = RequireDedicatedForumName(scope, operationName);
+                if ((await client.Forums.GetForumLevelAsync(forumName)).IsLike)
+                    Assert.Inconclusive($"Skipping {operationName}: the account already follows this forum.");
+
                 var followedByName = await RunForumMutationOrInconclusiveAsync(
                     () => client.Forums.FollowAsync(forumName),
                     operationName,
@@ -535,12 +539,12 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
                 if (!followedByName)
                 {
                     Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the follow mutation. Reconfigure the disposable forum so it starts unfollowed and can truthfully prove the name-overload follow path without follow-list probe reads.");
+                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the follow mutation. Reconfigure the disposable forum so it starts unfollowed.");
                 }
 
                 RegisterForumFollowCompensationByName(scope, client, fixture, forumName, $"temporary follow of dedicated forum '{GetForumDisplayName(fixture)}' via the name overload");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum unfollowed", "forum-follow");
             },
             OnlineExecutionCapability.Authenticated);
@@ -555,9 +559,13 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(UnfollowAsyncDedicatedForumFidRestoresSetupFollowAndPublishesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumId = RequireDedicatedForumId(scope, operationName);
+                if ((await client.Forums.GetForumLevelAsync(forumId)).IsLike)
+                    Assert.Inconclusive($"Skipping {operationName}: the account already follows this forum.");
+
                 var setupFollowed = await RunForumMutationOrInconclusiveAsync(
                     () => client.Forums.FollowAsync(forumId),
                     operationName,
@@ -570,17 +578,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
 
                 RegisterForumFollowCompensationByFid(scope, client, fixture, forumId, $"setup follow of dedicated forum '{GetForumDisplayName(fixture)}' before fid-overload unfollow coverage");
 
-                var unfollowedByFid = await RunForumMutationOrInconclusiveAsync(
-                    () => client.Forums.UnfollowAsync(forumId),
-                    operationName,
-                    "the forum unfollow endpoint is rate-limited in this environment");
-                if (!unfollowedByFid)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload unfollow mutation. Reconfigure the disposable forum so it starts followed and can truthfully prove the direct unfollow path without setup follow calls.");
-                }
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum unfollowed", "forum-follow");
             },
             OnlineExecutionCapability.Authenticated);
@@ -595,9 +593,13 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(FollowAsyncDedicatedForumFidUsesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumId = RequireDedicatedForumId(scope, operationName);
+                if ((await client.Forums.GetForumLevelAsync(forumId)).IsLike)
+                    Assert.Inconclusive($"Skipping {operationName}: the account already follows this forum.");
+
                 var followedByFid = await RunForumMutationOrInconclusiveAsync(
                     () => client.Forums.FollowAsync(forumId),
                     operationName,
@@ -605,12 +607,12 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
                 if (!followedByFid)
                 {
                     Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload follow mutation. Reconfigure the disposable forum so it starts unfollowed and can truthfully prove the direct follow path without follow-list probe reads.");
+                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload follow mutation. Reconfigure the disposable forum so it starts unfollowed.");
                 }
 
                 RegisterForumFollowCompensationByFid(scope, client, fixture, forumId, $"temporary follow of dedicated forum '{GetForumDisplayName(fixture)}' via the fid overload");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum unfollowed", "forum-follow");
             },
             OnlineExecutionCapability.Authenticated);
@@ -646,9 +648,11 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(DislikeAsyncDedicatedForumNameUsesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumName = RequireDedicatedForumName(scope, operationName);
+                await RequireForumOutsideDislikeListAsync(client, fixture, operationName);
                 var dislikedByName = await RunForumMutationOrInconclusiveAsync(
                     () => client.Forums.DislikeAsync(forumName),
                     operationName,
@@ -656,12 +660,12 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
                 if (!dislikedByName)
                 {
                     Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the homepage-dislike mutation. Reconfigure the disposable forum so it starts outside the dislike list and can truthfully prove the name-overload path without dislike-list probe reads.");
+                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the homepage-dislike mutation. Reconfigure the disposable forum so it starts outside the dislike list.");
                 }
 
                 RegisterForumDislikeCompensationByName(scope, client, fixture, forumName, $"temporary homepage dislike of dedicated forum '{GetForumDisplayName(fixture)}' via the name overload");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum undisliked", "forum-dislike");
             },
             OnlineExecutionCapability.Authenticated);
@@ -676,23 +680,22 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(UndislikeAsyncDedicatedForumFidRestoresSetupDislikeAndPublishesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumId = RequireDedicatedForumId(scope, operationName);
-                var undislikedByFid = await RunForumMutationOrInconclusiveAsync(
-                    () => client.Forums.UndislikeAsync(forumId),
+                await RequireForumOutsideDislikeListAsync(client, fixture, operationName);
+                var setupDisliked = await RunForumMutationOrInconclusiveAsync(
+                    () => client.Forums.DislikeAsync(forumId),
                     operationName,
-                    "the forum undislike endpoint is rate-limited in this environment");
-                if (!undislikedByFid)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload undislike mutation. Reconfigure the disposable forum so it starts disliked and can truthfully prove the direct undislike path without setup dislike calls.");
-                }
+                    "the preparatory forum dislike endpoint is rate-limited in this environment");
+                if (!setupDisliked)
+                    Assert.Inconclusive($"Skipping {operationName}: could not establish the temporary dislike.");
 
-                RegisterForumRedislikeCompensationByFid(scope, client, fixture, forumId, $"temporary homepage undislike of dedicated forum '{GetForumDisplayName(fixture)}' via the fid overload");
+                RegisterForumDislikeCompensationByFid(scope, client, fixture, forumId, $"setup dislike of dedicated forum '{GetForumDisplayName(fixture)}' before fid-overload undislike coverage");
 
-                await scope.Compensation.ExecuteAsync();
-                AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum disliked", "forum-dislike");
+                await cleanup.ExecuteAsync();
+                AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum undisliked", "forum-dislike");
             },
             OnlineExecutionCapability.Authenticated);
     }
@@ -706,9 +709,11 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(DislikeAsyncDedicatedForumFidUsesCompensationAudit);
                 var fixture = RequireDedicatedForumFixture(scope, operationName);
                 var forumId = RequireDedicatedForumId(scope, operationName);
+                await RequireForumOutsideDislikeListAsync(client, fixture, operationName);
                 var dislikedByFid = await RunForumMutationOrInconclusiveAsync(
                     () => client.Forums.DislikeAsync(forumId),
                     operationName,
@@ -716,12 +721,12 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
                 if (!dislikedByFid)
                 {
                     Assert.Inconclusive(
-                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload homepage-dislike mutation. Reconfigure the disposable forum so it starts outside the dislike list and can truthfully prove the direct dislike path without dislike-list probe reads.");
+                        $"Skipping {operationName}: dedicated forum '{GetForumDisplayName(fixture)}' did not accept the fid-overload homepage-dislike mutation. Reconfigure the disposable forum so it starts outside the dislike list.");
                 }
 
                 RegisterForumDislikeCompensationByFid(scope, client, fixture, forumId, $"temporary homepage dislike of dedicated forum '{GetForumDisplayName(fixture)}' via the fid overload");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleForumAudit(scope, GetForumDisplayName(fixture), "forum undisliked", "forum-dislike");
             },
             OnlineExecutionCapability.Authenticated);
@@ -975,6 +980,27 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         return default;
     }
 
+    private static async Task RequireForumOutsideDislikeListAsync(
+        TiebaClient client,
+        DedicatedForumFixture fixture,
+        string operationName)
+    {
+        for (var page = 1; page <= 5; page++)
+        {
+            var forums = await client.Forums.GetDislikeForumsAsync(page, DislikeListingPageSize);
+            if (forums.Any(forum => forum.Fid == fixture.ForumId ||
+                                    string.Equals(forum.Fname, fixture.ForumName, StringComparison.OrdinalIgnoreCase)))
+                Assert.Inconclusive($"Skipping {operationName}: the forum is already on the account's dislike list.");
+
+            if (forums.Page.CurrentPage != page)
+                break;
+            if (!forums.HasMore)
+                return;
+        }
+
+        Assert.Inconclusive($"Skipping {operationName}: could not verify the complete dislike list.");
+    }
+
     private static async Task<bool> RunForumMutationOrInconclusiveAsync(
         Func<Task<bool>> action,
         string operationName,
@@ -1102,25 +1128,6 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
             cancellationToken => UnfollowByFidAsync(client, forumId, cancellationToken));
     }
 
-    private static void RegisterForumRedislikeCompensationByFid(
-        OnlineExecutionScope scope,
-        TiebaClient client,
-        DedicatedForumFixture fixture,
-        ulong forumId,
-        string description)
-    {
-        var dislikedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestFeatureCategories.ForumExtensions,
-            "forum-dislike",
-            GetForumArtifactId(fixture, forumId.ToString(CultureInfo.InvariantCulture)),
-            description);
-        scope.Compensation.Register(
-            dislikedArtifact,
-            "restore dedicated forum dislike by fid",
-            "forum disliked",
-            cancellationToken => DislikeByFidAsync(client, forumId, cancellationToken));
-    }
-
     private static async ValueTask UndislikeByNameAsync(
         TiebaClient client,
         string forumName,
@@ -1140,17 +1147,6 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         await ExecuteForumMutationWithRetryAsync(
             currentCancellationToken => client.Forums.UndislikeAsync(forumId, currentCancellationToken),
             $"Expected to undo the temporary homepage-dislike mutation for dedicated forum id '{forumId}'.",
-            cancellationToken);
-    }
-
-    private static async ValueTask DislikeByFidAsync(
-        TiebaClient client,
-        ulong forumId,
-        CancellationToken cancellationToken)
-    {
-        await ExecuteForumMutationWithRetryAsync(
-            currentCancellationToken => client.Forums.DislikeAsync(forumId, currentCancellationToken),
-            $"Expected to restore the dedicated forum dislike mutation for id '{forumId}'.",
             cancellationToken);
     }
 

@@ -10,7 +10,11 @@
 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe" --list-tests
 ```
 
-命令行未指定筛选条件时，Online 项目默认选择 `Tier:Safe`。**常规场景包含真实写入**，请使用专用测试资源。运行命令如下。
+命令行未指定筛选条件时，Online 项目默认选择 `Tier:Safe`。**常规场景包含真实写入**，请使用专用账号和测试资源，避免对同一账号同时启动多次测试。
+
+- 关注、屏蔽和黑名单用例要求目标起初不在对应列表中。已存在关系时跳过。检查用户关注列表、旧版黑名单和屏蔽贴吧列表时最多读取 5 页，无法确认完整列表时跳过。
+- 点赞和点踩需要测试账号自己的专用首楼，初始点赞数和点踩数都应为零。取消操作会在同一用例中先建立对应状态。临时回复只按作者、主题和唯一正文标记定位并清理。
+- 私信用例需要专用收件人。每次成功发送测试消息后会再发送一条补偿通知，原消息仍然保留。
 
 ```bash
 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe"
@@ -18,7 +22,7 @@ dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestC
 
 ## 受限验证
 
-受限的吧务和管理场景需显式选择 `Tier:Restricted`。先开启 `restricted.optIn`，再配置专用账号、对应权限和测试资源。缺少必要条件时，用例会在写入前停止。
+受限的吧务和管理场景需显式选择 `Tier:Restricted`。先开启 `restricted.optIn`，再配置专用账号、对应权限和测试资源。缺少必要条件时，用例会在写入前停止。**主题推荐会消耗真实配额，无法撤销**。
 
 ```bash
 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted"

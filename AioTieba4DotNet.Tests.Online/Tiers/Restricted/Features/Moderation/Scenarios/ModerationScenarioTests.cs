@@ -40,9 +40,10 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(DelPostAsyncDedicatedRestrictedReplyUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
-                var reply = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, context.ReplyId);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept a temporary delete mutation.");
@@ -52,13 +53,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 var deletedReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: false);
                 Assert.IsNull(deletedReply, "Expected the dedicated restricted reply asset to disappear after delete moderation coverage runs.");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post");
-
-                var restoredReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: true);
-                Assert.IsNotNull(restoredReply, "Expected the dedicated restricted reply asset to be restored once compensation completed.");
-                Assert.AreEqual(context.ReplyId, restoredReply.Pid);
-                Assert.AreEqual(context.ThreadId, restoredReply.Tid);
             });
     }
 
@@ -72,9 +68,10 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(RecoverAsyncDedicatedRestrictedReplyRestoresDeletedReply);
                 var context = ResolveModerationContext(scope, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostAsync(context.ForumName, context.ThreadId, context.ReplyId);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept the setup delete mutation before recover coverage runs.");
@@ -84,14 +81,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 var deletedReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: false);
                 Assert.IsNull(deletedReply, "Expected the dedicated restricted reply asset to disappear after the setup delete mutation.");
 
-                var recovered = await client.Threads.RecoverAsync(context.ForumName, pid: context.ReplyId);
-                Assert.IsTrue(recovered, "Expected the restricted moderation reply asset to accept a direct recover mutation.");
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post");
-
-                var restoredReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: true);
-                Assert.IsNotNull(restoredReply, "Expected the dedicated restricted reply asset to remain visible once idempotent compensation completed.");
             });
     }
 
@@ -105,9 +96,10 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(DelPostsAsyncDedicatedRestrictedReplyUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostsAsync(context.ForumName, context.ThreadId, [context.ReplyId]);
                 Assert.IsTrue(deleted,
@@ -119,12 +111,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 Assert.IsNull(deletedReply,
                     "Expected the dedicated restricted reply asset to disappear after batch delete moderation coverage runs.");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post-batch-delete");
-
-                var restoredReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: true);
-                Assert.IsNotNull(restoredReply,
-                    "Expected the dedicated restricted reply asset to be restored once batch-delete compensation completed.");
             });
     }
 
@@ -138,9 +126,10 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(GetRecoversAsyncDedicatedRestrictedReplyDeletedViaForumNameReturnsRecoverEntry);
                 var context = ResolveModerationContext(scope, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostsAsync(context.ForumName, context.ThreadId, [context.ReplyId]);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept the setup batch delete mutation before recover-bin reads.");
@@ -156,7 +145,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 Assert.AreEqual(context.ReplyId, recover.Pid);
                 Assert.AreEqual(context.ThreadId, recover.Tid);
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post-batch-delete");
             });
     }
@@ -171,10 +160,11 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(GetRecoversAsyncDedicatedRestrictedReplyDeletedViaFidReturnsRecoverEntry);
                 var context = ResolveModerationContext(scope, operationName);
                 var forumId = RequireModerationForumId(context, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostsAsync(context.ForumName, context.ThreadId, [context.ReplyId]);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept the setup batch delete mutation before recover-bin reads.");
@@ -190,7 +180,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 Assert.AreEqual(context.ReplyId, recover.Pid);
                 Assert.AreEqual(context.ThreadId, recover.Tid);
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post-batch-delete");
             });
     }
@@ -205,9 +195,10 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(GetRecoverInfoAsyncDedicatedRestrictedReplyDeletedViaForumNameReturnsRecoverInfo);
                 var context = ResolveModerationContext(scope, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostsAsync(context.ForumName, context.ThreadId, [context.ReplyId]);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept the setup batch delete mutation before recover-info reads.");
@@ -217,7 +208,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 var recoverInfo = await client.Threads.GetRecoverInfoAsync(context.ForumName, context.ThreadId, context.ReplyId);
                 AssertRecoverInfoShape(recoverInfo, context.ThreadId, context.ReplyId);
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post-batch-delete");
             });
     }
@@ -232,10 +223,11 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(GetRecoverInfoAsyncDedicatedRestrictedReplyDeletedViaFidReturnsRecoverInfo);
                 var context = ResolveModerationContext(scope, operationName);
                 var forumId = RequireModerationForumId(context, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var deleted = await client.Threads.DelPostsAsync(context.ForumName, context.ThreadId, [context.ReplyId]);
                 Assert.IsTrue(deleted, "Expected the restricted moderation reply asset to accept the setup batch delete mutation before recover-info reads.");
@@ -245,7 +237,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 var recoverInfo = await client.Threads.GetRecoverInfoAsync(forumId, context.ThreadId, context.ReplyId);
                 AssertRecoverInfoShape(recoverInfo, context.ThreadId, context.ReplyId);
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply recovered", "post-batch-delete");
             });
     }
@@ -260,6 +252,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(GoodAsyncDedicatedRestrictedThreadUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
                 var initialThread = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
@@ -271,16 +264,13 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
 
                 var goodSucceeded = await client.Threads.GoodAsync(context.ForumName, context.ThreadId);
                 Assert.IsTrue(goodSucceeded, "Expected the dedicated restricted thread to accept a temporary good mutation.");
+                RegisterThreadMutationCompensation(scope, client, context, "thread-good", $"temporary good mutation for restricted thread {context.ThreadId}", "thread ungood", EnsureThreadUngoodAsync);
+
                 var goodThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsGood, "thread good state");
                 Assert.IsTrue(goodThread.IsGood);
 
-                RegisterThreadMutationCompensation(scope, client, context, "thread-good", $"temporary good mutation for restricted thread {context.ThreadId}", "thread ungood", EnsureThreadUngoodAsync);
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread ungood", "thread-good");
-
-                var restoredThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsGood, "thread restored good state");
-                Assert.IsFalse(restoredThread.IsGood);
             });
     }
 
@@ -294,6 +284,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(UngoodAsyncDedicatedRestrictedThreadRestoresSetupGoodState);
                 var context = ResolveModerationContext(scope, operationName);
                 var initialThread = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
@@ -305,18 +296,12 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
 
                 var setupGood = await client.Threads.GoodAsync(context.ForumName, context.ThreadId);
                 Assert.IsTrue(setupGood, "Expected the dedicated restricted thread to accept the setup good mutation before ungood coverage runs.");
-                _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsGood, "thread setup good state");
-
                 RegisterThreadMutationCompensation(scope, client, context, "thread-good", $"setup good mutation for restricted thread {context.ThreadId} before ungood coverage", "thread ungood", EnsureThreadUngoodAsync);
 
-                var ungoodSucceeded = await client.Threads.UngoodAsync(context.ForumName, context.ThreadId);
-                Assert.IsTrue(ungoodSucceeded, "Expected the dedicated restricted thread to accept a matching ungood mutation.");
+                _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsGood, "thread setup good state");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread ungood", "thread-good");
-
-                var restoredThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsGood, "thread final ungood state");
-                Assert.IsFalse(restoredThread.IsGood);
             });
     }
 
@@ -330,6 +315,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(TopAsyncDedicatedRestrictedThreadUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
                 var initialThread = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
@@ -341,16 +327,13 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
 
                 var topSucceeded = await client.Threads.TopAsync(context.ForumName, context.ThreadId, false);
                 Assert.IsTrue(topSucceeded, "Expected the dedicated restricted thread to accept a temporary top mutation.");
+                RegisterThreadMutationCompensation(scope, client, context, "thread-top", $"temporary top mutation for restricted thread {context.ThreadId}", "thread untop", EnsureThreadUntoppedAsync);
+
                 var topThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsTop, "thread top state");
                 Assert.IsTrue(topThread.IsTop);
 
-                RegisterThreadMutationCompensation(scope, client, context, "thread-top", $"temporary top mutation for restricted thread {context.ThreadId}", "thread untop", EnsureThreadUntoppedAsync);
-
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread untop", "thread-top");
-
-                var restoredThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsTop, "thread restored top state");
-                Assert.IsFalse(restoredThread.IsTop);
             });
     }
 
@@ -364,6 +347,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(UntopAsyncDedicatedRestrictedThreadRestoresSetupTopState);
                 var context = ResolveModerationContext(scope, operationName);
                 var initialThread = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
@@ -375,18 +359,12 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
 
                 var setupTop = await client.Threads.TopAsync(context.ForumName, context.ThreadId, false);
                 Assert.IsTrue(setupTop, "Expected the dedicated restricted thread to accept the setup top mutation before untop coverage runs.");
-                _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsTop, "thread setup top state");
-
                 RegisterThreadMutationCompensation(scope, client, context, "thread-top", $"setup top mutation for restricted thread {context.ThreadId} before untop coverage", "thread untop", EnsureThreadUntoppedAsync);
 
-                var untopSucceeded = await client.Threads.UntopAsync(context.ForumName, context.ThreadId, false);
-                Assert.IsTrue(untopSucceeded, "Expected the dedicated restricted thread to accept a matching untop mutation.");
+                _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => thread.IsTop, "thread setup top state");
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread untop", "thread-top");
-
-                var restoredThread = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsTop, "thread final untop state");
-                Assert.IsFalse(restoredThread.IsTop);
             });
     }
 
@@ -426,29 +404,36 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
+                await using var cleanup = scope.Compensation;
                 var operationName = nameof(SetThreadPrivacyAsyncDedicatedRestrictedReplyRestoresVisibility);
                 var context = ResolveModerationContext(scope, operationName);
-                _ = await RequireVisibleReplyAsync(client, context, operationName);
+                await RequireVisibleReplyAsync(client, context, operationName);
 
                 var privateSucceeded = await client.Threads.SetThreadPrivacyAsync(context.ForumName, context.ThreadId, context.ReplyId, true);
                 Assert.IsTrue(privateSucceeded,
                     "Expected the dedicated restricted reply to accept a temporary privacy mutation.");
+                var artifact = cleanup.RecordMutatedArtifact(
+                    OnlineTestFeatureCategories.Moderation, "reply-privacy", context.ReplyId, "temporary private reply");
+                cleanup.Register(artifact, "reset reply privacy", "reply visible", async token =>
+                {
+                    var restored = await client.Threads.SetThreadPrivacyAsync(
+                        context.ForumName, context.ThreadId, context.ReplyId, false, token);
+                    Assert.IsTrue(restored, "Expected the dedicated restricted reply to accept a matching privacy reset mutation.");
+                    await AssertReplyRestoredAsync(client, context);
+                });
+
                 var hiddenReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: false);
                 Assert.IsNull(hiddenReply,
                     "Expected the dedicated restricted reply to disappear while the temporary privacy mutation is active.");
 
-                var publicSucceeded = await client.Threads.SetThreadPrivacyAsync(context.ForumName, context.ThreadId, context.ReplyId, false);
-                Assert.IsTrue(publicSucceeded,
-                    "Expected the dedicated restricted reply to accept a matching privacy reset mutation.");
-                var visibleReply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: true);
-                Assert.IsNotNull(visibleReply,
-                    "Expected the dedicated restricted reply to reappear once the temporary privacy mutation was undone.");
+                await cleanup.ExecuteAsync();
+                AssertSingleModerationAudit(scope, context.ReplyId.ToString(), "reply visible", "reply-privacy");
             });
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsDelThreadAsync)]
-    public Task DelThreadAsyncDedicatedRestrictedThreadUsesManualRecovery()
+    public Task DelThreadAsyncDedicatedRestrictedThreadUsesCompensationAudit()
     {
         return ExecuteRestrictedAsync(
             "restricted moderation thread delete lifecycle",
@@ -456,12 +441,16 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
-                var operationName = nameof(DelThreadAsyncDedicatedRestrictedThreadUsesManualRecovery);
+                await using var cleanup = scope.Compensation;
+                var operationName = nameof(DelThreadAsyncDedicatedRestrictedThreadUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
                 _ = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
 
                 var deletedThread = await client.Threads.DelThreadAsync(context.ForumName, context.ThreadId);
                 Assert.IsTrue(deletedThread, "Expected the dedicated restricted thread to accept a temporary delete mutation.");
+                RegisterThreadMutationCompensation(
+                    scope, client, context, "thread-delete", $"temporary deletion of restricted thread {context.ThreadId}",
+                    "thread recovered", RecoverDeletedThreadAsync);
 
                 var deletedThreadRecover = await RequireRecoverEntryAsync(
                     page => client.Threads.GetRecoversAsync(context.ForumName, page, 10),
@@ -470,14 +459,14 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                     $"thread {context.ThreadId} after DelThreadAsync");
                 Assert.AreEqual(context.ThreadId, deletedThreadRecover.Tid);
 
-                await RecoverDeletedThreadAsync(client, context, CancellationToken.None);
-                _ = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
+                await cleanup.ExecuteAsync();
+                AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread recovered", "thread-delete");
             });
     }
 
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsDelThreadsAsync)]
-    public Task DelThreadsAsyncDedicatedRestrictedThreadUsesManualRecovery()
+    public Task DelThreadsAsyncDedicatedRestrictedThreadUsesCompensationAudit()
     {
         return ExecuteRestrictedAsync(
             "restricted moderation batch thread delete lifecycle",
@@ -485,7 +474,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             async scope =>
             {
                 using var client = CreateClient(scope);
-                var operationName = nameof(DelThreadsAsyncDedicatedRestrictedThreadUsesManualRecovery);
+                await using var cleanup = scope.Compensation;
+                var operationName = nameof(DelThreadsAsyncDedicatedRestrictedThreadUsesCompensationAudit);
                 var context = ResolveModerationContext(scope, operationName);
                 var forumId = RequireModerationForumId(context, operationName);
                 _ = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
@@ -493,6 +483,9 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                 var batchDeletedThread = await client.Threads.DelThreadsAsync(context.ForumName, [context.ThreadId]);
                 Assert.IsTrue(batchDeletedThread,
                     "Expected the dedicated restricted thread to accept a temporary batch delete mutation.");
+                RegisterThreadMutationCompensation(
+                    scope, client, context, "thread-delete", $"temporary deletion of restricted thread {context.ThreadId}",
+                    "thread recovered", RecoverDeletedThreadAsync);
 
                 var batchDeletedRecover = await RequireRecoverEntryAsync(
                     page => client.Threads.GetRecoversAsync(forumId, page, 10),
@@ -501,8 +494,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
                     $"thread {context.ThreadId} after DelThreadsAsync");
                 Assert.AreEqual(context.ThreadId, batchDeletedRecover.Tid);
 
-                await RecoverDeletedThreadAsync(client, context, CancellationToken.None);
-                _ = await RequireThreadSnapshotAsync(client, context.ThreadId, operationName);
+                await cleanup.ExecuteAsync();
+                AssertSingleModerationAudit(scope, context.ThreadId.ToString(), "thread recovered", "thread-delete");
             });
     }
 
@@ -548,16 +541,17 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         return new TiebaClient(options);
     }
 
-    private static async Task<Post> RequireVisibleReplyAsync(TiebaClient client, ModerationContext context, string operationName)
+    private static async Task RequireVisibleReplyAsync(TiebaClient client, ModerationContext context, string operationName)
     {
+        if (context.ReplyId <= 0)
+            Assert.Inconclusive($"Skipping {operationName}: set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationReplyId} to a dedicated reply.");
+
         var reply = await FindReplyAsync(client, context.ThreadId, context.ReplyId);
         if (reply is null)
         {
             Assert.Inconclusive(
                 $"Skipping {operationName}: restricted moderation reply asset must be visible in the dedicated thread before coverage can run. Confirm {OnlineTestEnvironmentVariables.RestrictedAssetsModerationReplyId} belongs to a disposable reply in the thread referenced by {OnlineTestEnvironmentVariables.RestrictedAssetsModerationThreadId}.");
         }
-
-        return reply;
     }
 
     private static async Task<Post?> FindReplyAsync(TiebaClient client, long threadId, long replyId)
@@ -630,7 +624,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         var forumName = RequireModerationForumName(scope, operationName);
         var forumId = TryResolveModerationForumId(scope);
         var threadId = RequireModerationThreadId(scope, operationName);
-        var replyId = RequireModerationReplyId(scope, operationName);
+        var replyId = scope.Restricted.Assets.ModerationReplyId.GetValueOrDefault();
 
         return new ModerationContext(forumName, forumId, threadId, replyId);
     }
@@ -641,18 +635,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             return scope.Restricted.Assets.ModerationForumName;
 
         Assert.Inconclusive(
-            $"Skipping {operationName}: restricted moderation execution requires a dedicated forum asset. Set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationForumName} before attempting reply moderation.");
+            $"Skipping {operationName}: restricted moderation execution requires a dedicated forum asset. Set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationForumName} before attempting moderation.");
         return string.Empty;
-    }
-
-    private static long RequireModerationReplyId(OnlineExecutionScope scope, string operationName)
-    {
-        if (scope.Restricted.Assets.ModerationReplyId is > 0)
-            return scope.Restricted.Assets.ModerationReplyId.Value;
-
-        Assert.Inconclusive(
-            $"Skipping {operationName}: restricted moderation execution requires a dedicated reply asset. Set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationReplyId} before attempting reply moderation.");
-        return default;
     }
 
     private static ulong? TryResolveModerationForumId(OnlineExecutionScope scope)
@@ -679,7 +663,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
             return scope.Restricted.Assets.ModerationThreadId.Value;
 
         Assert.Inconclusive(
-            $"Skipping {operationName}: restricted moderation execution requires a dedicated thread asset. Set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationThreadId} before attempting reply moderation.");
+            $"Skipping {operationName}: restricted moderation execution requires a dedicated thread asset. Set {OnlineTestEnvironmentVariables.RestrictedAssetsModerationThreadId} before attempting moderation.");
         return default;
     }
 
@@ -742,14 +726,16 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         CancellationToken cancellationToken)
     {
         var recovered = await client.Threads.RecoverAsync(context.ForumName, pid: context.ReplyId, cancellationToken: cancellationToken);
-        if (!recovered)
-        {
-            var reply = await FindReplyAsync(client, context.ThreadId, context.ReplyId);
-            if (reply is not null)
-                return;
+        Assert.IsTrue(recovered, $"Expected to recover restricted moderation reply {context.ReplyId} in thread {context.ThreadId}.");
+        await AssertReplyRestoredAsync(client, context);
+    }
 
-            throw new InvalidOperationException($"Expected to recover restricted moderation reply {context.ReplyId} in thread {context.ThreadId}.");
-        }
+    private static async Task AssertReplyRestoredAsync(TiebaClient client, ModerationContext context)
+    {
+        var reply = await WaitForReplyStateAsync(client, context.ThreadId, context.ReplyId, shouldExist: true);
+        Assert.IsNotNull(reply, "The dedicated reply must be visible after cleanup.");
+        Assert.AreEqual(context.ReplyId, reply.Pid);
+        Assert.AreEqual(context.ThreadId, reply.Tid);
     }
 
     private static async ValueTask EnsureThreadUngoodAsync(
@@ -757,7 +743,9 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         ModerationContext context,
         CancellationToken cancellationToken)
     {
-        _ = await client.Threads.UngoodAsync(context.ForumName, context.ThreadId, cancellationToken);
+        var restored = await client.Threads.UngoodAsync(context.ForumName, context.ThreadId, cancellationToken);
+        Assert.IsTrue(restored, $"Expected to remove the good marker from thread {context.ThreadId}.");
+        _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsGood, "thread restored good state");
     }
 
     private static async ValueTask EnsureThreadUntoppedAsync(
@@ -765,7 +753,9 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         ModerationContext context,
         CancellationToken cancellationToken)
     {
-        _ = await client.Threads.UntopAsync(context.ForumName, context.ThreadId, false, cancellationToken);
+        var restored = await client.Threads.UntopAsync(context.ForumName, context.ThreadId, false, cancellationToken);
+        Assert.IsTrue(restored, $"Expected to unpin thread {context.ThreadId}.");
+        _ = await WaitForThreadStateAsync(client, context.ThreadId, thread => !thread.IsTop, "thread restored top state");
     }
 
     private static async ValueTask RecoverDeletedThreadAsync(
@@ -774,8 +764,8 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         CancellationToken cancellationToken)
     {
         var recovered = await client.Threads.RecoverAsync(context.ForumName, tid: context.ThreadId, cancellationToken: cancellationToken);
-        if (!recovered)
-            throw new InvalidOperationException($"Expected to recover restricted moderation thread {context.ThreadId}.");
+        Assert.IsTrue(recovered, $"Expected to recover restricted moderation thread {context.ThreadId}.");
+        _ = await RequireThreadSnapshotAsync(client, context.ThreadId, "thread recovery");
     }
 
     private static async Task<Post?> WaitForReplyStateAsync(TiebaClient client, long threadId, long replyId, bool shouldExist)

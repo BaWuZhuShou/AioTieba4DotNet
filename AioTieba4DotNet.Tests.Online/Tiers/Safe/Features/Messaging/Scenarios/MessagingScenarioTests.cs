@@ -135,6 +135,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(SendMessageAsyncDedicatedRecipientStringUsesCompensationAudit);
                 using var client = CreateClient(scope, TiebaTransportMode.Http);
+                await using var cleanup = scope.Compensation;
                 var recipient = RequireMessageRecipient(scope, operationName);
                 var messageMarker = CreateMessageMarker("safemsgname");
                 var compensationMarker = CreateMessageMarker("safemsgundoname");
@@ -168,7 +169,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
                         sentMessageId,
                         cancellationToken));
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleMessageCompensationAudit(scope, messageMarker, "compensation notice sent");
             },
             OnlineExecutionCapability.Messaging);
@@ -184,6 +185,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
             {
                 var operationName = nameof(SendMessageAsyncDedicatedRecipientUserIdUsesCompensationAudit);
                 using var client = CreateClient(scope, TiebaTransportMode.Http);
+                await using var cleanup = scope.Compensation;
                 var recipientUserId = RequireMessageRecipientUserId(scope, operationName);
                 var messageMarker = CreateMessageMarker("safemsgid");
                 var compensationMarker = CreateMessageMarker("safemsgundoid");
@@ -207,7 +209,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
                         sentMessageId,
                         cancellationToken));
 
-                await scope.Compensation.ExecuteAsync();
+                await cleanup.ExecuteAsync();
                 AssertSingleMessageCompensationAudit(scope, messageMarker, "compensation notice sent");
             },
             OnlineExecutionCapability.Messaging);
