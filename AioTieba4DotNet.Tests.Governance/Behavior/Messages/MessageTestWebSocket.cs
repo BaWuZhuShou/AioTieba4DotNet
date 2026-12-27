@@ -18,6 +18,8 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
 {
     private readonly Queue<(int Command, Func<byte[], IMessage> Respond)> _steps = new();
 
+    internal int ConnectionCount { get; private set; }
+
     public SessionAccount? Account { get; private set; }
 
     internal TiebaClientSession CreateSession(ForumLookupTestTransport transport)
@@ -34,6 +36,7 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
 
     public Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        ConnectionCount++;
         Assert.IsNotEmpty(_steps, "Unexpected WebSocket initialization.");
         return Task.CompletedTask;
     }

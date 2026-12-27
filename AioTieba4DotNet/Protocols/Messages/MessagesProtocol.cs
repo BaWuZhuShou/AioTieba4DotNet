@@ -1,12 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using AioTieba4DotNet.Api.GetAts;
 using AioTieba4DotNet.Api.GetForumLevel;
-using AioTieba4DotNet.Api.GetGroupMsg;
 using AioTieba4DotNet.Api.GetReplys;
-using AioTieba4DotNet.Api.InitWebSocket;
 using AioTieba4DotNet.Api.PushNotify;
-using AioTieba4DotNet.Api.SendMsg;
-using AioTieba4DotNet.Api.SetMsgReaded;
 using AioTieba4DotNet.Api.Sync;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Models.Messages;
@@ -29,7 +25,7 @@ internal sealed class MessagesProtocol(
     IMessageUserQueries users,
     SendChatroomMessageHandler? sendChatroomMessageAsync = null) : IMessagesProtocol
 {
-    private readonly MessageCursorStore _cursorStore = new();
+    private readonly PrivateMessageFlow _privateMessages = new(dispatcher, new MessageCursorStore());
 
     private readonly SendChatroomMessageHandler _sendChatroomMessageAsync =
         sendChatroomMessageAsync ?? DefaultSendChatroomMessageAsync;
@@ -61,51 +57,15 @@ internal sealed class MessagesProtocol(
             cancellationToken);
     }
 
-    public async Task<WsMsgGroups> GetGroupMessagesAsync(int getType, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateGetType(getType);
+    public Task<WsMsgGroups> GetGroupMessagesAsync(int getType, CancellationToken cancellationToken = default)
+        => _privateMessages.GetGroupMessagesAsync(getType, cancellationToken);
 
-        await EnsureCursorStoreInitializedAsync(cancellationToken);
-        var groupIds = _cursorStore.GetKnownGroupIds();
-        if (groupIds.Count == 0)
-            return new WsMsgGroups([]);
-
-        return await GetGroupMessagesCoreAsync(groupIds, getType, cancellationToken);
-    }
-
-    public async Task<WsMsgGroups> GetGroupMessagesAsync(IReadOnlyList<long> groupIds, int getType,
+    public Task<WsMsgGroups> GetGroupMessagesAsync(IReadOnlyList<long> groupIds, int getType,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateGroupIds(groupIds);
-        ValidateGetType(getType);
+        => _privateMessages.GetGroupMessagesAsync(groupIds, getType, cancellationToken);
 
-        await EnsureCursorStoreInitializedAsync(cancellationToken);
-        return await GetGroupMessagesCoreAsync(groupIds, getType, cancellationToken);
-    }
-
-    public async Task<long> SendMessageAsync(long userId, string content, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidateRequiredText(nameof(content), content, "Message content must not be blank.");
-
-        await EnsureCursorStoreInitializedAsync(cancellationToken);
-
-        var messageId = await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<long>(
-                nameof(SendMessageAsync),
-                TiebaOperationCapabilities.WebSocketOnly(true),
-                ExecuteWebSocketAsync: (session, ct) =>
-                    new SendMsg(session.WsCore).RequestAsync(userId, content, _cursorStore.GetRecordId(), ct)),
-            cancellationToken);
-
-        if (_cursorStore.PrivateGroupId > 0)
-            _cursorStore.Update(_cursorStore.PrivateGroupId, messageId);
-
-        return messageId;
-    }
+    public Task<long> SendMessageAsync(long userId, string content, CancellationToken cancellationToken = default)
+        => _privateMessages.SendMessageAsync(userId, content, cancellationToken);
 
     public async Task<long> SendMessageAsync(string portraitOrUserName, string content,
         CancellationToken cancellationToken = default)
@@ -156,31 +116,8 @@ internal sealed class MessagesProtocol(
             cancellationToken);
     }
 
-    public async Task<bool> SetMessageReadAsync(WsMessage message, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ArgumentNullException.ThrowIfNull(message);
-        if (message.GroupTypeValue != GroupType.PrivateMessage)
-            throw new TiebaProtocolException("Only private-message websocket items can be marked as read.");
-
-        ValidateUserId(message.User.UserId);
-        ValidateMessageId(message.MsgId);
-
-        await EnsureCursorStoreInitializedAsync(cancellationToken);
-
-        var groupId = _cursorStore.PrivateGroupId;
-        if (groupId <= 0)
-            throw new TiebaProtocolException(
-                "Unable to determine the private-message group id for read-state updates.");
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(SetMessageReadAsync),
-                TiebaOperationCapabilities.WebSocketOnly(true),
-                ExecuteWebSocketAsync: (session, ct) =>
-                    new SetMsgReaded(session.WsCore).RequestAsync(message.User.UserId, groupId, message.MsgId, ct)),
-            cancellationToken);
-    }
+    public Task<bool> SetMessageReadAsync(WsMessage message, CancellationToken cancellationToken = default)
+        => _privateMessages.SetMessageReadAsync(message, cancellationToken);
 
     public IReadOnlyList<WsNotify> ParsePushNotifications(byte[] payload)
     {
@@ -197,35 +134,6 @@ internal sealed class MessagesProtocol(
     {
         return new BlcpChatroomSender().SendMessageAsync(account, selfInfo, forumLevel, chatroomId, forumId, text,
             mentions, robotCode, cancellationToken);
-    }
-
-    private async Task EnsureCursorStoreInitializedAsync(CancellationToken cancellationToken)
-    {
-        await _cursorStore.EnsureInitializedAsync(
-            async ct => await dispatcher.ExecuteAsync(
-                new TiebaOperationDescriptor<IReadOnlyList<WsMsgGroupInfo>>(
-                    "InitWebSocketAsync",
-                    TiebaOperationCapabilities.WebSocketOnly(true),
-                    ExecuteWebSocketAsync: (session, innerCt) =>
-                        new InitWebSocket(session.WsCore).RequestAsync(innerCt)),
-                ct),
-            cancellationToken);
-    }
-
-    private async Task<WsMsgGroups> GetGroupMessagesCoreAsync(IReadOnlyList<long> groupIds, int getType,
-        CancellationToken cancellationToken)
-    {
-        var lastMessageIds = groupIds.Select(_cursorStore.GetLastMessageId).ToList();
-        var groups = await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<WsMsgGroups>(
-                nameof(GetGroupMessagesAsync),
-                TiebaOperationCapabilities.WebSocketOnly(true),
-                ExecuteWebSocketAsync: (session, ct) =>
-                    new GetGroupMsg(session.WsCore).RequestAsync(groupIds, lastMessageIds, getType, ct)),
-            cancellationToken);
-
-        _cursorStore.Update(groups);
-        return groups;
     }
 
     private async Task<IReadOnlyList<ChatroomMention>?> ResolveChatroomMentionsAsync(IReadOnlyList<long>? atUserIds,
@@ -254,26 +162,10 @@ internal sealed class MessagesProtocol(
         return await users.GetProfileAsync(checked((int)userId), cancellationToken);
     }
 
-    private static void ValidateUserId(long userId)
-    {
-        if (userId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(userId), userId, "User id must be positive.");
-    }
-
     private static void ValidatePageNumber(int pn)
     {
         if (pn <= 0)
             throw new ArgumentOutOfRangeException(nameof(pn), pn, "Page number must be positive.");
-    }
-
-    private static void ValidateGroupIds(IReadOnlyList<long> groupIds)
-    {
-        ArgumentNullException.ThrowIfNull(groupIds);
-        if (groupIds.Count == 0)
-            throw new ArgumentException("At least one group id is required.", nameof(groupIds));
-
-        if (groupIds.Any(static groupId => groupId <= 0))
-            throw new ArgumentOutOfRangeException(nameof(groupIds), groupIds, "Group ids must be positive.");
     }
 
     private static void ValidateAtUserIds(IReadOnlyList<long>? atUserIds)
@@ -294,18 +186,6 @@ internal sealed class MessagesProtocol(
     {
         if (chatroomId <= 0)
             throw new ArgumentOutOfRangeException(nameof(chatroomId), chatroomId, "Chatroom id must be positive.");
-    }
-
-    private static void ValidateGetType(int getType)
-    {
-        if (getType <= 0)
-            throw new ArgumentOutOfRangeException(nameof(getType), getType, "Get type must be positive.");
-    }
-
-    private static void ValidateMessageId(long messageId)
-    {
-        if (messageId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(messageId), messageId, "Message id must be positive.");
     }
 
     private static void ValidateRequiredText(string paramName, string value, string message)
