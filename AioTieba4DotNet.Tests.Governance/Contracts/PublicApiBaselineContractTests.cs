@@ -16,17 +16,49 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class PublicApiBaselineContractTests
 {
     [TestMethod]
-    public void ProductPublicMetadataMatchesReviewedBaseline()
+    public void BothLibraryTargetsMatchApprovedApi()
     {
         using var stream = typeof(PublicApiBaselineContractTests).Assembly.GetManifestResourceStream(
             "AioTieba4DotNet.Tests.Governance.Contracts.Baselines.public-api.txt");
         Assert.IsNotNull(stream, "必须嵌入已经评审的公开 API 基线；测试不会生成或接受基线。");
         using var reader = new StreamReader(stream);
         var expected = reader.ReadToEnd();
-        var actual = PublicApiSnapshot.Create(typeof(TiebaClient).Assembly);
+        var (path10, path11) = LibraryTargets();
 
         Assert.IsTrue(expected.Length > 0, "公开 API 基线不能为空。");
-        Assert.IsNull(PublicApiSnapshot.Difference(expected, actual));
+        Assert.IsNull(PublicApiSnapshot.Difference(expected, TargetApiSnapshot.Read(path10, "net10.0")), path10);
+        Assert.IsNull(PublicApiSnapshot.Difference(expected, TargetApiSnapshot.Read(path11, "net11.0")), path11);
+    }
+
+    [TestMethod]
+    public void ReusingNet11AsNet10IsRejected()
+    {
+        var (_, path11) = LibraryTargets();
+        var mismatch = Assert.ThrowsExactly<InvalidDataException>(() => TargetApiSnapshot.Read(path11, "net10.0"));
+        Assert.Contains(path11, mismatch.Message);
+        Assert.Contains(".NETCoreApp,Version=v10.0", mismatch.Message);
+        Assert.Contains(".NETCoreApp,Version=v11.0", mismatch.Message);
+
+        var wrong = typeof(PublicApiBaselineContractTests).Assembly.Location;
+        var invalid = Assert.ThrowsExactly<InvalidDataException>(() => TargetApiSnapshot.Read(wrong, "net11.0"));
+        Assert.Contains(wrong, invalid.Message);
+
+        var missing = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "AioTieba4DotNet.dll");
+        var absent = Assert.ThrowsExactly<FileNotFoundException>(() => TargetApiSnapshot.Read(missing, "net10.0"));
+        Assert.AreEqual(missing, absent.FileName);
+    }
+
+    private static (string Path10, string Path11) LibraryTargets()
+    {
+        var manifest = Path.Combine(AppContext.BaseDirectory, "library-targets.txt");
+        var lines = File.ReadAllLines(manifest);
+        Assert.HasCount(2, lines, manifest);
+        Assert.StartsWith("net10.0=", lines[0], manifest);
+        Assert.StartsWith("net11.0=", lines[1], manifest);
+        var path10 = lines[0]["net10.0=".Length..];
+        var path11 = lines[1]["net11.0=".Length..];
+        Assert.AreNotEqual(Path.GetFullPath(path10), Path.GetFullPath(path11), manifest);
+        return (path10, path11);
     }
 
     [TestMethod]

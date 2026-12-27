@@ -2,6 +2,22 @@
 
 `public-api.txt` 是内部架构重构前的固定预期。`PublicApiBaselineContractTests` 只读取嵌入资源并比较，不写入、不自动接受差异。
 
+## 当前复核步骤
+
+在仓库根目录使用 `global.json` 允许的 .NET 11 SDK 执行以下命令。
+
+```bash
+unset TIEBA_ONLINE_ENABLED TIEBA_COVERAGE_REPORT
+dotnet restore AioTieba4DotNet.sln --locked-mode
+dotnet test AioTieba4DotNet.Tests.Governance -c Release --no-restore \
+  --filter 'FullyQualifiedName~PublicApiBaselineContractTests'
+git diff --exit-code -- AioTieba4DotNet.Tests.Governance/Contracts/Baselines/public-api.txt
+```
+
+Governance 构建时通过 `GetTargetPath` 取得当前配置下库的两个实际输出，将绝对路径写入测试输出目录的 `library-targets.txt`。每个目标的包依赖路径单独记录在 `library-dependencies-<TFM>.txt` 中。移动检出目录、更换 NuGet 缓存或修改源码后应重新构建。
+
+`BothLibraryTargetsMatchApprovedApi` 在独立的可卸载上下文中分别核对 `net10.0` 和 `net11.0` 的程序集位置、名称、构建配置与目标框架，再将各自的公开元数据逐行对照同一份 1,318 行基线。测试只运行在 `net11.0` 上，结果仅证明双目标元数据一致，不能据此判断 .NET 10 运行时行为。
+
 ## 首次来源
 
 - 产品源码提交：`b9a86af79cf94db6d7f33abe8bd1e04e41f63678`。
@@ -29,9 +45,9 @@ SDK、时间、机器路径、程序集文件散列不属于稳定文本。这�
 
 类型／泛型方法的原始可空上下文和关系行编码是一层保守保护：编译器版本或内部成员变化可能让编译器选择不同的默认上下文，产生公开语义未变的差异。出现此情况应检查并改进编码归一化，使用原始产品 DLL 重生成后证明语义不变，不能因内部重构失败就接受新产品快照。此方案要求普通文件程序集，不支持动态或无文件程序集；不宣称完全消除了编译器编码敏感性。
 
-## 显式生成候选文本
+## 历史记录 · 首次生成候选文本
 
-从仓库根目录执行，先提供 `global.json` 允许的 SDK 并完成上述还原／完整 Release 构建。维护者必须先确认产品源码来源；内部重构阶段不得用新产物重写原始预期。下面只生成 `/tmp` 候选文件，最后的 `diff` 非零代表有差异，需要人工评审。
+以下保留首次生成时的 SDK、目录结构和临时工具用法。当时 Governance 输出位于 `net10.0`，当前复核使用本文开头的命令。内部重构阶段不得用新产物重写原始预期。下面的历史命令只生成 `/tmp` 候选文件，最后的 `diff` 非零代表有差异，需要人工评审。
 
 ```bash
 snapshot_repo="$PWD"

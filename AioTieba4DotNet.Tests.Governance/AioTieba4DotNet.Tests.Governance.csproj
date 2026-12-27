@@ -15,6 +15,7 @@
     <Target Name="WriteOnlineTargetPath" AfterTargets="Build">
         <ItemGroup>
             <_OnlineProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AioTieba4DotNet.Tests.Online'" />
+            <_LibraryProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AioTieba4DotNet'" />
         </ItemGroup>
         <Error Condition="'@(_OnlineProject->Count())' != '1'"
                Text="Expected one Online dependency for $(Configuration), got '@(_OnlineProject)'." />
@@ -28,6 +29,40 @@
         <Error Condition="'@(_OnlineTarget->Count())' != '1' Or !Exists('@(_OnlineTarget)')"
                Text="Expected one Online assembly for $(Configuration) from @(_OnlineProject), got '@(_OnlineTarget)'." />
         <WriteLinesToFile File="$(TargetDir)online-target.txt" Lines="@(_OnlineTarget->'%(FullPath)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+
+        <!-- 项目引用已构建 net11.0，单独运行 Governance 时还需要 net10.0 产物。 -->
+        <Error Condition="'@(_LibraryProject->Count())' != '1'"
+               Text="Expected one library dependency for $(Configuration), got '@(_LibraryProject)'." />
+        <MSBuild Projects="@(_LibraryProject)" Targets="Build"
+                 Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+        <MSBuild Projects="@(_LibraryProject)" Targets="GetTargetPath"
+                 Properties="Configuration=$(Configuration);TargetFramework=net10.0">
+            <Output TaskParameter="TargetOutputs" ItemName="_Library10" />
+        </MSBuild>
+        <MSBuild Projects="@(_LibraryProject)" Targets="GetTargetPath"
+                 Properties="Configuration=$(Configuration);TargetFramework=net11.0">
+            <Output TaskParameter="TargetOutputs" ItemName="_Library11" />
+        </MSBuild>
+        <Error Condition="'@(_Library10->Count())' != '1' Or !Exists('@(_Library10)')
+                          Or '@(_Library11->Count())' != '1' Or !Exists('@(_Library11)') Or '@(_Library10)' == '@(_Library11)'"
+               Text="Expected distinct library assemblies for $(Configuration), got net10.0='@(_Library10)' and net11.0='@(_Library11)'." />
+        <WriteLinesToFile File="$(TargetDir)library-targets.txt"
+                          Lines="@(_Library10->'net10.0=%(FullPath)');@(_Library11->'net11.0=%(FullPath)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+
+        <!-- 只查询各目标的运行时依赖，不改变库的复制行为或借用测试宿主的包。 -->
+        <MSBuild Projects="@(_LibraryProject)" Targets="ReferenceCopyLocalPathsOutputGroup"
+                 Properties="Configuration=$(Configuration);TargetFramework=net10.0;CopyLocalLockFileAssemblies=true">
+            <Output TaskParameter="TargetOutputs" ItemName="_Dependencies10" />
+        </MSBuild>
+        <MSBuild Projects="@(_LibraryProject)" Targets="ReferenceCopyLocalPathsOutputGroup"
+                 Properties="Configuration=$(Configuration);TargetFramework=net11.0;CopyLocalLockFileAssemblies=true">
+            <Output TaskParameter="TargetOutputs" ItemName="_Dependencies11" />
+        </MSBuild>
+        <WriteLinesToFile File="$(TargetDir)library-dependencies-net10.0.txt" Lines="@(_Dependencies10->'%(FullPath)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+        <WriteLinesToFile File="$(TargetDir)library-dependencies-net11.0.txt" Lines="@(_Dependencies11->'%(FullPath)')"
                           Overwrite="true" WriteOnlyWhenDifferent="true" />
     </Target>
 
