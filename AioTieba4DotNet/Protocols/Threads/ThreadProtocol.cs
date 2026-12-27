@@ -1,14 +1,9 @@
 using AioTieba4DotNet.Api.AddPost;
 using AioTieba4DotNet.Api.DelPost;
-using AioTieba4DotNet.Api.DelPosts;
 using AioTieba4DotNet.Api.DelThread;
-using AioTieba4DotNet.Api.DelThreads;
-using AioTieba4DotNet.Api.GetComments;
 using AioTieba4DotNet.Api.GetRecoverInfo;
 using AioTieba4DotNet.Api.GetRecovers;
 using AioTieba4DotNet.Api.GetTabMap;
-using AioTieba4DotNet.Api.GetThreadPosts;
-using AioTieba4DotNet.Api.GetThreads;
 using AioTieba4DotNet.Api.Good;
 using AioTieba4DotNet.Api.Move;
 using AioTieba4DotNet.Api.Recommend;
@@ -25,62 +20,32 @@ namespace AioTieba4DotNet.Protocols;
 internal sealed class ThreadProtocol(TiebaOperationDispatcher dispatcher, IForumIdentityResolver forumIdentities,
     IForumCategoryResolver forumCategories) : IThreadProtocol
 {
-    public async Task<Threads> GetThreadsAsync(string fname, int pn, int rn, ThreadSortType sort, bool isGood,
+    private readonly ThreadReads _reads = new(dispatcher, forumIdentities);
+    private readonly ThreadBatchDeletion _batchDeletion = new(dispatcher, forumIdentities);
+
+    public Task<Threads> GetThreadsAsync(string fname, int pn, int rn, ThreadSortType sort, bool isGood,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<Threads>(
-                nameof(GetThreadsAsync),
-                TiebaOperationCapabilities.WebSocketPreferred(),
-                (session, ct) => new GetThreads(session.HttpCore, session.WsCore)
-                    .RequestHttpAsync(fname, pn, rn, (int)sort, isGood ? 1 : 0, ct),
-                (session, ct) => new GetThreads(session.HttpCore, session.WsCore)
-                    .RequestWsAsync(fname, pn, rn, (int)sort, isGood ? 1 : 0, ct)),
-            cancellationToken);
+        return _reads.GetThreadsAsync(fname, pn, rn, sort, isGood, cancellationToken);
     }
 
-    public async Task<Threads> GetThreadsAsync(ulong fid, int pn, int rn, ThreadSortType sort, bool isGood,
+    public Task<Threads> GetThreadsAsync(ulong fid, int pn, int rn, ThreadSortType sort, bool isGood,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var fname = await forumIdentities.GetFnameAsync(fid, cancellationToken);
-        return await GetThreadsAsync(fname, pn, rn, sort, isGood, cancellationToken);
+        return _reads.GetThreadsAsync(fid, pn, rn, sort, isGood, cancellationToken);
     }
 
-    public async Task<Posts> GetPostsAsync(long tid, int pn, int rn, PostSortType sort, bool onlyThreadAuthor,
+    public Task<Posts> GetPostsAsync(long tid, int pn, int rn, PostSortType sort, bool onlyThreadAuthor,
         bool withComments, int commentRn, bool commentSortByAgree, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<Posts>(
-                nameof(GetPostsAsync),
-                TiebaOperationCapabilities.WebSocketPreferred(),
-                (session, ct) => new GetThreadPosts(session.HttpCore, session.WsCore)
-                    .RequestHttpAsync(tid, pn, rn, (int)sort, onlyThreadAuthor, withComments, commentRn,
-                        commentSortByAgree, ct),
-                (session, ct) => new GetThreadPosts(session.HttpCore, session.WsCore)
-                    .RequestWsAsync(tid, pn, rn, (int)sort, onlyThreadAuthor, withComments, commentRn,
-                        commentSortByAgree, ct)),
+        return _reads.GetPostsAsync(tid, pn, rn, sort, onlyThreadAuthor, withComments, commentRn, commentSortByAgree,
             cancellationToken);
     }
 
-    public async Task<Comments> GetCommentsAsync(long tid, long pid, int pn, bool isComment,
+    public Task<Comments> GetCommentsAsync(long tid, long pid, int pn, bool isComment,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<Comments>(
-                nameof(GetCommentsAsync),
-                TiebaOperationCapabilities.WebSocketPreferred(),
-                (session, ct) => new GetComments(session.HttpCore, session.WsCore).RequestHttpAsync(tid, pid, pn,
-                    isComment, ct),
-                (session, ct) => new GetComments(session.HttpCore, session.WsCore).RequestWsAsync(tid, pid, pn,
-                    isComment, ct)),
-            cancellationToken);
+        return _reads.GetCommentsAsync(tid, pid, pn, isComment, cancellationToken);
     }
 
     public async Task<Recovers> GetRecoversAsync(string fname, int pn, int rn, long? userId,
@@ -239,40 +204,16 @@ internal sealed class ThreadProtocol(TiebaOperationDispatcher dispatcher, IForum
             cancellationToken);
     }
 
-    public async Task<bool> DelThreadsAsync(string fname, IReadOnlyList<long> tids, bool block,
+    public Task<bool> DelThreadsAsync(string fname, IReadOnlyList<long> tids, bool block,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateBatchIds(nameof(tids), tids);
-
-        await dispatcher.EnsureCanExecuteAsync(nameof(DelThreadsAsync),
-            TiebaOperationCapabilities.HttpOnly(true, true), cancellationToken);
-
-        var fid = await forumIdentities.GetFidAsync(fname, cancellationToken);
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(DelThreadsAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new DelThreads(session.HttpCore).RequestAsync(fid, tids, block, ct)),
-            cancellationToken);
+        return _batchDeletion.DelThreadsAsync(fname, tids, block, cancellationToken);
     }
 
-    public async Task<bool> DelPostsAsync(string fname, long tid, IReadOnlyList<long> pids, bool block,
+    public Task<bool> DelPostsAsync(string fname, long tid, IReadOnlyList<long> pids, bool block,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateBatchIds(nameof(pids), pids);
-
-        await dispatcher.EnsureCanExecuteAsync(nameof(DelPostsAsync),
-            TiebaOperationCapabilities.HttpOnly(true, true), cancellationToken);
-
-        var fid = await forumIdentities.GetFidAsync(fname, cancellationToken);
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(DelPostsAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new DelPosts(session.HttpCore).RequestAsync(fid, tid, pids, block, ct)),
-            cancellationToken);
+        return _batchDeletion.DelPostsAsync(fname, tid, pids, block, cancellationToken);
     }
 
     public async Task<bool> GoodAsync(string fname, long tid, string cname,
@@ -418,20 +359,6 @@ internal sealed class ThreadProtocol(TiebaOperationDispatcher dispatcher, IForum
                 TiebaOperationCapabilities.HttpOnly(true),
                 (session, ct) => new SetThreadPrivacy(session.HttpCore).RequestAsync(fid, tid, pid, isPrivate, ct)),
             cancellationToken);
-    }
-
-    private static void ValidateBatchIds(string parameterName, IReadOnlyList<long> ids)
-    {
-        ArgumentNullException.ThrowIfNull(ids);
-        if (ids.Count == 0)
-            throw new ArgumentException("At least one target id is required.", parameterName);
-
-        if (ids.Count > 30)
-            throw new ArgumentOutOfRangeException(parameterName, ids.Count,
-                "Tieba batch moderation operations support at most 30 ids per request.");
-
-        if (ids.Any(static id => id <= 0))
-            throw new ArgumentOutOfRangeException(parameterName, ids, "Target ids must be positive.");
     }
 
     private static void ValidateRecoverTarget(long tid, long pid)

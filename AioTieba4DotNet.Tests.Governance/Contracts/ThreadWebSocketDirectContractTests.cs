@@ -1,22 +1,15 @@
 #nullable enable
-using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Api.GetComments;
 using AioTieba4DotNet.Api.GetThreadPosts;
 using AioTieba4DotNet.Api.GetThreads;
-using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Internal;
 using AioTieba4DotNet.Models;
-using AioTieba4DotNet.Models.Threads;
-using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Platform.Contracts;
-using AioTieba4DotNet.Transport;
 using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -25,13 +18,6 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 [TestCategory(OnlineTestContractCategories.Architecture)]
 public sealed class ThreadWebSocketDirectContractTests
 {
-    private const string ForumName = "地下城与勇士";
-    private const int ForumId = 246810;
-    private const long ThreadId = 1357911;
-    private const long RootPostId = 2468022;
-    private const long AuthorId = 11223344;
-    private static readonly string ValidBduss = new('b', 192);
-
     [TestMethod]
     public async Task GetThreadsRequestWsAsyncEmptyPayloadRaisesWebSocketTransportFailure()
     {
@@ -179,6 +165,11 @@ public sealed class ThreadWebSocketDirectContractTests
         Assert.IsEmpty(requestWithoutPreviewComments.Data.Common.BDUSS,
             "Get-posts should only carry BDUSS when preview comments are requested.");
         Assert.AreEqual(0, requestWithoutPreviewComments.Data.WithFloor);
+        Assert.AreEqual(10, requestWithoutPreviewComments.Data.Rn);
+        Assert.AreEqual(0, requestWithoutPreviewComments.Data.R);
+        Assert.AreEqual(0, requestWithoutPreviewComments.Data.Lz);
+        Assert.AreEqual(2, requestWithoutPreviewComments.Data.FloorRn);
+        Assert.AreEqual(1, requestWithoutPreviewComments.Data.FloorSortType);
 
         Assert.AreEqual(ThreadId, httpPosts.Thread.Tid);
         Assert.AreEqual(ThreadId, wsPosts.Thread.Tid);
@@ -292,238 +283,64 @@ public sealed class ThreadWebSocketDirectContractTests
         Assert.AreEqual(1, wsCore.SendCount, "Direct WS execution should send exactly one websocket request.");
     }
 
-    private static WSRes CreateWsResponse(byte[] responseBytes)
+    [TestMethod]
+    [DataRow(false, RootPostId, 0L)]
+    [DataRow(true, 0L, RootPostId)]
+    public async Task GetCommentsUsesSameLocationAndPageOnBothTransports(bool isComment, long pid, long spid)
     {
-        return new WSRes
-        {
-            Payload = new WSRes.Types.Payload { Data = ByteString.CopyFrom(responseBytes) }
-        };
+        var response = CreateValidCommentsResponseWithoutError(ForumName, ForumId, ThreadId, RootPostId, AuthorId);
+        var http = new RecordingHttpCore(response);
+        var ws = new RecordingWsCore(() => CreateWsResponse(response));
+        var account = new SessionAccount(ValidBduss, string.Empty);
+        http.SetAccount(account);
+        ws.SetAccount(account);
+        var api = new GetComments(http, ws);
+
+        var httpResult = await api.RequestHttpAsync(ThreadId, RootPostId, 4, isComment);
+        var wsResult = await api.RequestWsAsync(ThreadId, RootPostId, 4, isComment);
+
+        CollectionAssert.AreEqual(http.LastAppProtoData, ws.LastWsData);
+        var data = PbFloorReqIdl.Parser.ParseFrom(http.LastAppProtoData).Data;
+        Assert.AreEqual(ValidBduss, data.Common.BDUSS);
+        Assert.AreEqual(ThreadId, data.Kz);
+        Assert.AreEqual(4, data.Pn);
+        Assert.AreEqual(pid, data.Pid);
+        Assert.AreEqual(spid, data.Spid);
+        Assert.AreEqual(RootPostId, httpResult.Post.Pid);
+        Assert.AreEqual(RootPostId, wsResult.Post.Pid);
     }
 
-    private static byte[] CreateValidThreadsResponse(string forumName, long forumId)
+    [TestMethod]
+    public async Task GetCommentsEmptyPayloadIsATransportFailure()
     {
-        return new FrsPageResIdl
-        {
-            Error = new Error { Errorno = 0, Errmsg = string.Empty },
-            Data = new FrsPageResIdl.Types.DataRes
-            {
-                Forum = new FrsPageResIdl.Types.DataRes.Types.ForumInfo
-                {
-                    Id = forumId,
-                    Name = forumName,
-                    FirstClass = "游戏",
-                    SecondClass = "网游",
-                    MemberNum = 1,
-                    ThreadNum = 0,
-                    PostNum = 0
-                },
-                Page = new Page
-                {
-                    PageSize = 10,
-                    CurrentPage = 1,
-                    TotalCount = 0,
-                    TotalPage = 1,
-                    HasMore = 0,
-                    HasPrev = 0
-                },
-                NavTabInfo = new FrsPageResIdl.Types.DataRes.Types.NavTabInfo(),
-                ForumRule = new FrsPageResIdl.Types.DataRes.Types.ForumRuleStatus { HasForumRule = 0 }
-            }
-        }.ToByteArray();
+        var http = new RecordingHttpCore([]);
+        var ws = new RecordingWsCore(() => CreateWsResponse([]));
+        var api = new GetComments(http, ws);
+
+        var error = await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(
+            () => api.RequestWsAsync(ThreadId, RootPostId, 1, false));
+
+        Assert.Contains("empty get-comments payload", error.Message);
+        Assert.AreEqual(0, http.SendAppProtoCount);
+        Assert.AreEqual(1, ws.SendCount);
     }
 
-    private static byte[] CreateValidPostsResponse(string forumName, long forumId, long threadId, long rootPostId,
-        long authorId)
+    [TestMethod]
+    public async Task GetCommentsBusinessErrorIsPreservedOnBothTransports()
     {
-        return new PbPageResIdl
-        {
-            Error = new Error { Errorno = 0, Errmsg = string.Empty },
-            Data = new PbPageResIdl.Types.DataRes
-            {
-                Forum = new SimpleForum
-                {
-                    Id = forumId,
-                    Name = forumName,
-                    FirstClass = "游戏",
-                    SecondClass = "网游",
-                    MemberNum = 1,
-                    PostNum = 1
-                },
-                Page = new Page
-                {
-                    PageSize = 10,
-                    CurrentPage = 1,
-                    TotalCount = 1,
-                    TotalPage = 1,
-                    HasMore = 0,
-                    HasPrev = 0
-                },
-                Thread = new ThreadInfo
-                {
-                    Id = threadId,
-                    FirstPostId = rootPostId,
-                    AuthorId = authorId,
-                    Title = "测试主题",
-                    ReplyNum = 1,
-                    ViewNum = 1
-                },
-                PostList =
-                {
-                    new global::Post
-                    {
-                        Id = rootPostId,
-                        AuthorId = authorId,
-                        Floor = 1,
-                        SubPostNumber = 0,
-                        Time = 1
-                    }
-                }
-            }
-        }.ToByteArray();
-    }
+        var response = new PbFloorResIdl { Error = new Error { Errorno = 403, Errmsg = "denied" } }.ToByteArray();
+        var http = new RecordingHttpCore(response);
+        var ws = new RecordingWsCore(() => CreateWsResponse(response));
+        var api = new GetComments(http, ws);
 
-    private static byte[] CreateValidCommentsResponseWithoutError(string forumName, long forumId, long threadId,
-        long rootPostId, long authorId)
-    {
-        return new PbFloorResIdl
-        {
-            Data = new PbFloorResIdl.Types.DataRes
-            {
-                Forum = new SimpleForum
-                {
-                    Id = forumId,
-                    Name = forumName,
-                    FirstClass = "游戏",
-                    SecondClass = "网游",
-                    MemberNum = 1,
-                    PostNum = 1
-                },
-                Page = new Page
-                {
-                    PageSize = 10,
-                    CurrentPage = 1,
-                    TotalCount = 0,
-                    TotalPage = 1,
-                    HasMore = 0,
-                    HasPrev = 0
-                },
-                Thread = new ThreadInfo
-                {
-                    Id = threadId,
-                    FirstPostId = rootPostId,
-                    AuthorId = authorId,
-                    Title = "测试主题",
-                    ReplyNum = 1,
-                    ViewNum = 1
-                },
-                Post = new global::Post
-                {
-                    Id = rootPostId,
-                    AuthorId = authorId,
-                    Floor = 1,
-                    SubPostNumber = 0,
-                    Time = 1
-                }
-            }
-        }.ToByteArray();
-    }
+        var httpError = await Assert.ThrowsExactlyAsync<TieBaServerException>(
+            () => api.RequestHttpAsync(ThreadId, RootPostId, 1, false));
+        var wsError = await Assert.ThrowsExactlyAsync<TieBaServerException>(
+            () => api.RequestWsAsync(ThreadId, RootPostId, 1, false));
 
-    private sealed class RecordingHttpCore(byte[] responseBytes) : ITiebaHttpCore, IDisposable
-    {
-        public SessionAccount? Account { get; private set; }
-
-        public HttpClient HttpClient { get; } = new();
-
-        public byte[] LastAppProtoData { get; private set; } = [];
-
-        public int SendAppProtoCount { get; private set; }
-
-        public void Dispose()
-        {
-            HttpClient.Dispose();
-        }
-
-        public void SetAccount(SessionAccount newAccount)
-        {
-            Account = newAccount;
-        }
-
-        public Task<string> SendAsync(Func<HttpRequestMessage> requestFactory, bool allowRetry = false,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<string> SendAppFormAsync(Uri uri, List<KeyValuePair<string, string>> data,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<byte[]> SendAppProtoAsync(Uri uri, byte[] data, CancellationToken cancellationToken = default)
-        {
-            SendAppProtoCount++;
-            LastAppProtoData = (byte[])data.Clone();
-            return Task.FromResult(responseBytes);
-        }
-
-        public Task<string> SendWebGetAsync(Uri uri, List<KeyValuePair<string, string>> parameters,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<string> SendWebFormAsync(Uri uri, List<KeyValuePair<string, string>> data,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-    }
-
-    private sealed class RecordingWsCore(Func<WSRes> responseFactory) : ITiebaWsCore
-    {
-        public SessionAccount? Account { get; private set; }
-
-        public int ConnectCount { get; private set; }
-
-        public byte[] LastWsData { get; private set; } = [];
-
-        public int SendCount { get; private set; }
-
-        public void SetAccount(SessionAccount newAccount)
-        {
-            Account = newAccount;
-        }
-
-        public Task ConnectAsync(CancellationToken cancellationToken = default)
-        {
-            ConnectCount++;
-            return Task.CompletedTask;
-        }
-
-        public Task SendAsync(WSReq req, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true,
-            CancellationToken cancellationToken = default)
-        {
-            SendCount++;
-            LastWsData = (byte[])data.Clone();
-            return Task.FromResult(responseFactory());
-        }
-
-        public async IAsyncEnumerable<WSRes> ListenAsync(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public Task CloseAsync(CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
+        Assert.AreEqual(403, httpError.Code);
+        Assert.AreEqual(403, wsError.Code);
+        Assert.AreEqual(1, http.SendAppProtoCount);
+        Assert.AreEqual(1, ws.SendCount);
     }
 }
