@@ -21,10 +21,10 @@ internal sealed class HandleUnblockAppeals(ITiebaHttpCore httpCore) : JsonApiBas
 
         data.Add(new KeyValuePair<string, string>("refuse_reason", "_"));
         data.Add(new KeyValuePair<string, string>("status", refuse ? "2" : "1"));
-        data.Add(new KeyValuePair<string, string>("tbs", httpCore.Account!.Tbs!));
+        data.Add(new KeyValuePair<string, string>("tbs", HttpCore.Account!.Tbs!));
 
         var requestUri = new UriBuilder("https", Const.WebBaseHost, 443, "/mo/q/multiAppealhandle").Uri;
-        var result = await httpCore.SendWebFormAsync(requestUri, data, cancellationToken);
+        var result = await HttpCore.SendWebFormAsync(requestUri, data, cancellationToken);
         return ParseResponse(result);
     }
 }

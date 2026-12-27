@@ -19,11 +19,11 @@ internal sealed class Unblock(ITiebaHttpCore httpCore) : JsonApiBase(httpCore)
             new("fid", fid.ToString()),
             new("block_un", "-"),
             new("block_uid", userId.ToString()),
-            new("tbs", httpCore.Account!.Tbs!)
+            new("tbs", HttpCore.Account!.Tbs!)
         };
 
         var requestUri = new UriBuilder("https", Const.WebBaseHost, 443, "/mo/q/bawublockclear").Uri;
-        var result = await httpCore.SendWebFormAsync(requestUri, data, cancellationToken);
+        var result = await HttpCore.SendWebFormAsync(requestUri, data, cancellationToken);
         return ParseResponse(result);
     }
 }

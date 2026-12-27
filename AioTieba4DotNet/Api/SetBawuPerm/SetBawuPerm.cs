@@ -44,7 +44,7 @@ internal sealed class SetBawuPerm(ITiebaHttpCore httpCore) : JsonApiBase(httpCor
         };
 
         var requestUri = new UriBuilder("https", Const.WebBaseHost, 443, "/mo/q/setAuthToolPerm").Uri;
-        var result = await httpCore.SendWebFormAsync(requestUri, data, cancellationToken);
+        var result = await HttpCore.SendWebFormAsync(requestUri, data, cancellationToken);
         return ParseResponse(result);
     }
 }

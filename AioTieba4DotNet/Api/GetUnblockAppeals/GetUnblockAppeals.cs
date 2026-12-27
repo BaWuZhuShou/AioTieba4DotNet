@@ -21,11 +21,11 @@ internal sealed class GetUnblockAppeals(ITiebaHttpCore httpCore) : JsonApiBase(h
             new("fid", fid.ToString()),
             new("pn", pn.ToString()),
             new("rn", rn.ToString()),
-            new("tbs", httpCore.Account!.Tbs!)
+            new("tbs", HttpCore.Account!.Tbs!)
         };
 
         var requestUri = new UriBuilder("https", Const.WebBaseHost, 443, "/mo/q/getBawuAppealList").Uri;
-        var result = await httpCore.SendWebFormAsync(requestUri, data, cancellationToken);
+        var result = await HttpCore.SendWebFormAsync(requestUri, data, cancellationToken);
         return ParseResponse(result);
     }
 }

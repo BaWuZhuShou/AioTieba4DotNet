@@ -26,7 +26,7 @@ internal sealed class GetBlocks(ITiebaHttpCore httpCore) : JsonApiBase(httpCore)
         };
 
         var requestUri = new UriBuilder("https", Const.WebBaseHost, 443, "/mo/q/bawublock").Uri;
-        var result = await httpCore.SendWebGetAsync(requestUri, parameters, cancellationToken);
+        var result = await HttpCore.SendWebGetAsync(requestUri, parameters, cancellationToken);
         return ParseResponse(result);
     }
 }
