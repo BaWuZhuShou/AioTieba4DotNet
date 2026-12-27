@@ -13,7 +13,7 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class WireParityContractTests
 {
     [TestMethod]
-    public async Task UnifiedWireParityHarnessCapturesCanonicalizedWireDiffsAgainstFrozenUpstreamTruth()
+    public async Task WireRowsMatchReviewedDifferences()
     {
         var imageUri = new Uri("https://imgsrc.baidu.com/forum/pic/item/demo.jpg?timestamp=1710000000&cursor=abc123");
         var getImagesActual = RetainedTransportParitySupport.ObserveRequest(await RetainedTransportParitySupport.CaptureGetImagesRequestAsync(imageUri));
@@ -23,8 +23,10 @@ public sealed class WireParityContractTests
         var squareForumsActual = RetainedTransportParitySupport.ObserveRequest(await RetainedTransportParitySupport.CaptureSquareForumsRequestAsync());
         var lastReplyersFallbackActual = RetainedTransportParitySupport.CreateExpectedFallbackPath(await RetainedTransportParitySupport.CaptureFallbackPathAsync("get_last_replyers"));
         var squareForumsFallbackActual = RetainedTransportParitySupport.CreateExpectedFallbackPath(await RetainedTransportParitySupport.CaptureFallbackPathAsync("get_square_forums"));
-        var transportExceptionActual = RetainedTransportParitySupport.ObserveErrorNormalization(RetainedTransportParitySupport.CaptureTransportNormalizationException());
-        var timeoutExceptionActual = RetainedTransportParitySupport.ObserveErrorNormalization(RetainedTransportParitySupport.CaptureTimeoutNormalizationException());
+        var transportExceptionActual = RetainedTransportParitySupport.ObserveErrorNormalization(
+            await RetainedTransportParitySupport.CaptureTransportNormalizationExceptionAsync());
+        var timeoutExceptionActual = RetainedTransportParitySupport.ObserveErrorNormalization(
+            await RetainedTransportParitySupport.CaptureTimeoutNormalizationExceptionAsync());
 
         var rows = new[]
         {
@@ -68,10 +70,22 @@ public sealed class WireParityContractTests
         };
 
         CollectionAssert.AreEqual(new[] { "timestamp", "nonce", "token", "cursor" }, RetainedTransportParitySupport.MaskRules.Select(static rule => rule.MaskId).ToArray());
-        Assert.IsTrue(rows.Any(static row => !row.Comparison.Match), "Expected the retained wire parity slice to surface at least one readable drift anchor.");
-        Assert.IsTrue(rows.Any(static row => row.Comparison.AppliedMaskIds.Contains("timestamp", StringComparer.Ordinal)), "Expected at least one wire comparison to record timestamp masking.");
-        Assert.IsTrue(rows.Any(static row => row.Comparison.Diffs.Any(static diff => string.Equals(diff.Path, "headers", StringComparison.Ordinal))), "Expected the retained wire parity slice to surface header drift explicitly.");
-        Assert.IsTrue(rows.Any(static row => row.Comparison.Diffs.Any(static diff => string.Equals(diff.Path, "fallbackTransportPath", StringComparison.Ordinal))), "Expected the retained wire parity slice to surface fallback transport drift explicitly.");
+        Assert.HasCount(9, rows);
+        CollectionAssert.AllItemsAreUnique(rows.Select(static row => row.AuditUnit).ToArray());
+        foreach (var row in rows)
+        {
+            var masks = row.AuditUnit == "forums.get_images.request" ? new[] { "cursor", "timestamp" } : [];
+            CollectionAssert.AreEqual(masks, row.Comparison.AppliedMaskIds.ToArray(), row.AuditUnit);
+            CollectionAssert.AreEqual(WireExpectations.For(row.AuditUnit).ToArray(), row.Comparison.Diffs.ToArray(),
+                row.Comparison.ToFailureMessage(row.AuditUnit));
+            Assert.IsFalse(row.Comparison.Match, row.AuditUnit);
+        }
+    }
+
+    [TestMethod]
+    public void UnreviewedWireRowIsRejected()
+    {
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => WireExpectations.For("unknown"));
     }
 
     [TestMethod]

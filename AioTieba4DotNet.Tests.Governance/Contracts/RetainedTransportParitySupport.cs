@@ -17,6 +17,7 @@ using AioTieba4DotNet.Api.SignForums;
 using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Internal;
 using AioTieba4DotNet.Session;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport;
 using AioTieba4DotNet.Transport.Http;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -224,24 +225,27 @@ internal static class RetainedTransportParitySupport
         return events.ToArray();
     }
 
-    internal static Exception CaptureTransportNormalizationException()
+    internal static async Task<TiebaTransportException> CaptureTransportNormalizationExceptionAsync()
     {
         var policy = new TiebaHttpExecutionPolicy(TimeSpan.FromSeconds(30), 0);
-        using var client = new HttpClient(new TransportParityCapturingHttpMessageHandler(_ => throw new InvalidOperationException("handler should not be used")));
-        return Assert.ThrowsExactlyAsync<TiebaTransportException>(async () =>
-            await policy.SendAsync(client, _ => throw new HttpRequestException("network down"), false, TiebaHttpRequestKind.WebGet)).GetAwaiter().GetResult();
+        using var client = new HttpClient(new ControlledHttpHandler((_, _) => throw new AssertFailedException()));
+        return await Assert.ThrowsExactlyAsync<TiebaTransportException>(() =>
+            policy.SendAsync(client, _ => throw new HttpRequestException("network down"), false, TiebaHttpRequestKind.WebGet));
     }
 
-    internal static Exception CaptureTimeoutNormalizationException()
+    internal static async Task<TiebaTimeoutException> CaptureTimeoutNormalizationExceptionAsync()
     {
-        var policy = new TiebaHttpExecutionPolicy(TimeSpan.FromMilliseconds(1), 0);
-        using var client = new HttpClient(new TransportParityCapturingHttpMessageHandler(_ => CreateJsonResponse("{}")));
-        return Assert.ThrowsExactlyAsync<TiebaTimeoutException>(async () =>
-            await policy.SendAsync(client, async cancellationToken =>
+        using var timeout = new CancellationTokenSource();
+        var policy = new TiebaHttpExecutionPolicy(TimeSpan.FromSeconds(30), 0,
+            (_, token) => CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token));
+        using var client = new HttpClient(new ControlledHttpHandler((_, _) => throw new AssertFailedException()));
+        return await Assert.ThrowsExactlyAsync<TiebaTimeoutException>(() =>
+            policy.SendAsync(client, token =>
             {
-                await Task.Delay(50, cancellationToken);
-                return new HttpRequestMessage(HttpMethod.Get, "http://example.com");
-            }, false, TiebaHttpRequestKind.WebGet)).GetAwaiter().GetResult();
+                // 沿用旧样例的失败时机，此时工厂尚未返回请求 URI。
+                timeout.Cancel();
+                return Task.FromCanceled<HttpRequestMessage>(token);
+            }, false, TiebaHttpRequestKind.WebGet));
     }
 
     internal static TransportParityObservation CreateExpectedGetImagesUpstream(Uri imageUri)

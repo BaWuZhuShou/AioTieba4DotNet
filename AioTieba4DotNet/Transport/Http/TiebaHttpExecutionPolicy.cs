@@ -4,6 +4,15 @@ namespace AioTieba4DotNet.Transport.Http;
 
 internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxReadRetryAttempts)
 {
+    private readonly Func<TimeSpan, CancellationToken, CancellationTokenSource?> _createTimeout = CreateTimeoutSource;
+
+    internal TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxReadRetryAttempts,
+        Func<TimeSpan, CancellationToken, CancellationTokenSource?> createTimeout)
+        : this(requestTimeout, maxReadRetryAttempts)
+    {
+        _createTimeout = createTimeout;
+    }
+
     internal static TiebaHttpExecutionPolicy Default { get; } = new(TimeSpan.FromSeconds(30), 0);
 
     internal bool HasReadRetries => maxReadRetryAttempts > 0;
@@ -37,7 +46,7 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
         Uri? lastRequestUri = null;
         var lastAttemptTimedOut = false;
         var totalAttempts = allowRetry ? maxReadRetryAttempts + 1 : 1;
-        using var timeoutSource = CreateTimeoutSource(cancellationToken);
+        using var timeoutSource = _createTimeout(requestTimeout, cancellationToken);
         var effectiveToken = timeoutSource?.Token ?? cancellationToken;
 
         for (var attempt = 1; attempt <= totalAttempts; attempt++)
@@ -120,7 +129,7 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
                exception is OperationCanceledException;
     }
 
-    private CancellationTokenSource? CreateTimeoutSource(CancellationToken cancellationToken)
+    private static CancellationTokenSource? CreateTimeoutSource(TimeSpan requestTimeout, CancellationToken cancellationToken)
     {
         if (requestTimeout == Timeout.InfiniteTimeSpan) return null;
 
