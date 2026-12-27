@@ -11,6 +11,9 @@ namespace AioTieba4DotNet.Tests.Governance.Behavior.Messages;
 internal sealed class RecordingMessageUsers(long panelUserId) : IMessageUserQueries
 {
     internal List<string> Calls { get; } = [];
+    internal UserInfo SelfInfo { get; init; } = new() { UserId = 1, UserName = "self" };
+    internal Queue<UserInfoPf> Profiles { get; } = new();
+    internal List<CancellationToken> QueryTokens { get; } = [];
     internal CancellationToken PanelToken { get; private set; }
 
     public Task<UserInfo> GetPanelInfoAsync(string nameOrPortrait, CancellationToken cancellationToken = default)
@@ -23,12 +26,14 @@ internal sealed class RecordingMessageUsers(long panelUserId) : IMessageUserQuer
     public Task<UserInfo> GetSelfInfoAsync(CancellationToken cancellationToken = default)
     {
         Calls.Add("self");
-        return Task.FromResult(new UserInfo { UserId = 1, UserName = "self" });
+        QueryTokens.Add(cancellationToken);
+        return Task.FromResult(SelfInfo);
     }
 
     public Task<UserInfoPf> GetProfileAsync(int userId, CancellationToken cancellationToken = default)
     {
         Calls.Add($"profile:{userId}");
-        return Task.FromResult(new UserInfoPf { UserId = userId, VImage = new() });
+        QueryTokens.Add(cancellationToken);
+        return Task.FromResult(Profiles.Dequeue());
     }
 }

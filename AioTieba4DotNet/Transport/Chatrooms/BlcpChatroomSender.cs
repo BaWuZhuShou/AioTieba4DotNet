@@ -34,13 +34,18 @@ internal sealed class BlcpChatroomSender
     private static readonly Uri LcmTokenEndpoint =
         new UriBuilder("https", LcmTokenHost, 443, "/rest/5.0/generate_lcm_token").Uri;
 
-    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
-        Justification =
-            "The BLCP send entrypoint preserves the protocol-shaped message contract as discrete arguments so transport packing remains explicit.")]
-    public async Task<bool> SendMessageAsync(Account account, UserInfo selfInfo, ForumLevelInfo forumLevel,
-        long chatroomId,
-        ulong forumId, string text, IReadOnlyList<ChatroomMention>? mentions, int robotCode, CancellationToken cancellationToken)
+    public async Task<bool> SendMessageAsync(ChatroomSendRequest request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = request.Account;
+        var selfInfo = request.SelfInfo;
+        var forumLevel = request.ForumLevel;
+        var chatroomId = request.ChatroomId;
+        var forumId = request.ForumId;
+        var text = request.Text;
+        var mentions = request.Mentions;
+        var robotCode = request.RobotCode;
+
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(selfInfo);
         ArgumentNullException.ThrowIfNull(forumLevel);
