@@ -13,12 +13,17 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class OnlineArchitectureContractTests
 {
     [TestMethod]
-    public void LibraryDoesNotReferenceTheGenerator()
+    [DataRow("net10.0")]
+    [DataRow("net11.0")]
+    public void LibraryDoesNotReferenceTheGenerator(string targetFramework)
     {
-        var evaluation = ProjectFileSnapshot.Evaluate("AioTieba4DotNet", OnlineTestProjectTopology.Configuration);
+        var evaluation = ProjectFileSnapshot.Evaluate("AioTieba4DotNet", OnlineTestProjectTopology.Configuration, targetFramework);
+        Assert.AreEqual(targetFramework, evaluation.GetProperty("Properties").GetProperty("TargetFramework").GetString(),
+            $"AioTieba4DotNet ({targetFramework}): evaluated target framework");
         var references = evaluation.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray()
             .Select(item => Path.GetFullPath(item.GetProperty("FullPath").GetString()!)).ToArray();
-        Assert.DoesNotContain(RepositoryPaths.GetProjectFilePath("ProtoGenerator"), references);
+        Assert.DoesNotContain(RepositoryPaths.GetProjectFilePath("ProtoGenerator"), references,
+            $"AioTieba4DotNet ({targetFramework}): unexpected ProtoGenerator project reference");
     }
 
     [TestMethod]

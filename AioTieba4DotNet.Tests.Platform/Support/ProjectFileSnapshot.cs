@@ -47,7 +47,10 @@ public sealed class ProjectFileSnapshot
         return PropertyNames.Contains(propertyName, StringComparer.Ordinal);
     }
 
-    public static JsonElement Evaluate(string projectName, string configuration)
+    public static JsonElement Evaluate(string projectName, string configuration) =>
+        Evaluate(projectName, configuration, null);
+
+    public static JsonElement Evaluate(string projectName, string configuration, string? targetFramework)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
         var projectFile = RepositoryPaths.GetProjectFilePath(projectName);
@@ -65,15 +68,21 @@ public sealed class ProjectFileSnapshot
             }
         };
 
+        if (targetFramework is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(targetFramework);
+            startInfo.ArgumentList.Add($"-p:TargetFramework={targetFramework}");
+        }
+        var buildContext = targetFramework is null ? configuration : $"{configuration}, {targetFramework}";
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Cannot start MSBuild for '{projectFile}' ({configuration}).");
+            ?? throw new InvalidOperationException($"Cannot start MSBuild for '{projectFile}' ({buildContext}).");
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         var diagnostics = error.GetAwaiter().GetResult();
         if (process.ExitCode != 0)
             throw new InvalidOperationException(
-                $"MSBuild exited with {process.ExitCode} for '{projectFile}' ({configuration}). {diagnostics} {output}");
+                $"MSBuild exited with {process.ExitCode} for '{projectFile}' ({buildContext}). {diagnostics} {output}");
 
         try
         {
@@ -83,7 +92,7 @@ public sealed class ProjectFileSnapshot
         catch (JsonException exception)
         {
             throw new InvalidDataException(
-                $"Invalid MSBuild JSON for '{projectFile}' ({configuration}). {diagnostics} {output}", exception);
+                $"Invalid MSBuild JSON for '{projectFile}' ({buildContext}). {diagnostics} {output}", exception);
         }
     }
 
