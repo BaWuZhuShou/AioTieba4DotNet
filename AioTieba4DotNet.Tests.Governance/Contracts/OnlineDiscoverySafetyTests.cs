@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Tests.Platform.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -9,6 +10,19 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 [TestClass]
 public sealed class OnlineDiscoverySafetyTests
 {
+    [TestMethod]
+    public void EveryOnlineTestClassRequiresTheExecutionGuard()
+    {
+        foreach (var project in OnlineTestProjectTopology.ScenarioProjectNames)
+        {
+            var assembly = ScenarioAssembly.Load(project, OnlineTestProjectTopology.Configuration);
+            var classes = DiscoverableOnlineTestApiCategoryContract.TestClasses(assembly).ToArray();
+            Assert.IsNotEmpty(classes, project);
+            foreach (var type in classes)
+                Assert.IsTrue(typeof(OnlineExecutionTestBase).IsAssignableFrom(type), type.FullName);
+        }
+    }
+
     [TestMethod]
     public void WebSocketProofsAreGuardedOnlineScenarios()
     {
@@ -25,7 +39,6 @@ public sealed class OnlineDiscoverySafetyTests
                 row.Categories.Where(category => category.StartsWith("Api:", StringComparison.Ordinal)).ToArray());
         }
 
-        Assert.IsTrue(rows.All(x => typeof(OnlineExecutionTestBase).IsAssignableFrom(x.TestClass)));
         foreach (var row in rows)
         {
             var tiers = row.Categories.Where(category => category.StartsWith("Tier:", StringComparison.Ordinal)).ToArray();
@@ -41,5 +54,19 @@ public sealed class OnlineDiscoverySafetyTests
 
         Assert.IsNull(typeof(OnlineDiscoverySafetyTests).Assembly.GetType(
             "AioTieba4DotNet.Tests.Governance.Contracts.ThreadWebSocketOnlineContractTests"));
+    }
+}
+
+// 此类只继承测试方法，用于复现按 DeclaredOnly 方法行推导类型时的遗漏。
+[TestClass]
+public sealed class InheritedOnlyFixture : DiscoveryFixtureBase { }
+
+public abstract class DiscoveryFixtureBase
+{
+    [TestMethod]
+    public void InheritedMethodsStillRequireAClassGuard()
+    {
+        var classes = DiscoverableOnlineTestApiCategoryContract.TestClasses(GetType().Assembly);
+        Assert.Contains(GetType(), classes.ToArray());
     }
 }

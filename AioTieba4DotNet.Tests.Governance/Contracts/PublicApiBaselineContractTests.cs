@@ -48,6 +48,43 @@ public sealed class PublicApiBaselineContractTests
         Assert.AreEqual(missing, absent.FileName);
     }
 
+    [TestMethod]
+    public void MissingNet10PackageCannotFallBackToSharedRuntime()
+    {
+        AssertInvalidNet10Dependency(typeof(Microsoft.Extensions.Logging.ILogger), null);
+    }
+
+    [TestMethod]
+    public void SameNamedNet11PackageCannotReplaceNet10Asset()
+    {
+        var logger = typeof(Microsoft.Extensions.Logging.LoggerFactory);
+        var package = Path.GetFileName(logger.Assembly.Location);
+        var replacement = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "library-dependencies-net11.0.txt"))
+            .Single(path => Path.GetFileName(path) == package);
+        AssertInvalidNet10Dependency(logger, replacement);
+    }
+
+    private static void AssertInvalidNet10Dependency(Type packageType, string? replacement)
+    {
+        var (path10, _) = LibraryTargets();
+        var package = Path.GetFileName(packageType.Assembly.Location);
+        var dependencies = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "library-dependencies-net10.0.txt"));
+        var omitted = dependencies.Single(path => Path.GetFileName(path) == package);
+        var manifest = Path.GetTempFileName();
+        try
+        {
+            var remaining = dependencies.Except([omitted]);
+            File.WriteAllLines(manifest, replacement is null ? remaining : remaining.Append(replacement));
+            var error = Assert.ThrowsExactly<InvalidDataException>(() => TargetApiSnapshot.Read(path10, "net10.0", manifest));
+            Assert.Contains(package, error.Message);
+            Assert.Contains(manifest, error.Message);
+        }
+        finally
+        {
+            File.Delete(manifest);
+        }
+    }
+
     private static (string Path10, string Path11) LibraryTargets()
     {
         var manifest = Path.Combine(AppContext.BaseDirectory, "library-targets.txt");

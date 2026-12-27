@@ -33,10 +33,10 @@ public static class DiscoverableOnlineTestApiCategoryContract
         foreach (var projectName in OnlineTestProjectTopology.ScenarioProjectNames)
         {
             var assembly = ScenarioAssembly.Load(projectName, OnlineTestProjectTopology.Configuration);
-            foreach (var testClass in GetLoadableTypes(assembly).Where(IsDiscoverableTestClass))
+            foreach (var testClass in TestClasses(assembly))
             {
                 var classCategories = GetTestCategories(testClass.GetCustomAttributes(inherit: false));
-                foreach (var testMethod in testClass.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                foreach (var testMethod in testClass.GetMethods(BindingFlags.Instance | BindingFlags.Public)
                              .Where(IsDiscoverableTestMethod))
                 {
                     var categories = ToDistinctArray(
@@ -78,9 +78,12 @@ public static class DiscoverableOnlineTestApiCategoryContract
         }
     }
 
+    internal static IEnumerable<Type> TestClasses(Assembly assembly) =>
+        GetLoadableTypes(assembly).Where(IsDiscoverableTestClass);
+
     private static bool IsDiscoverableTestClass(Type type)
     {
-        return type is { IsClass: true, IsPublic: true, IsAbstract: false }
+        return type is { IsClass: true, IsVisible: true, IsAbstract: false }
                && type.GetCustomAttributes(inherit: false).Any(static attribute => attribute is TestClassAttribute);
     }
 
