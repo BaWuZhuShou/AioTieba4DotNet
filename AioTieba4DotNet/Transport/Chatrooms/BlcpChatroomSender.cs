@@ -1,12 +1,9 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
-using System.IO.Compression;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
-using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Models.Shared;
 using AioTieba4DotNet.Session;
 using Google.Protobuf;
@@ -19,16 +16,14 @@ internal sealed class BlcpChatroomSender
 {
     private const string BlcpHost = "common.lcs.baidu.com";
     private const int BlcpPort = 443;
-    private const int ChatAppId = 10773430;
-    private const int ChatSdkVersion = 11250036;
+    internal const int ChatAppId = 10773430;
+    internal const int ChatSdkVersion = 11250036;
     private const string ChatVersion = "12.68.1.0";
     private const string LcmSdkVersion = "3460016";
     private const string LoginFrom = "1008550l";
     private const string UserAgent = "okhttp/3.11.0";
-    private const string AndroidPlatform = "android";
+    internal const string AndroidPlatform = "android";
     private const string LcmTokenHost = "pim.baidu.com";
-    private const string Pkcs7Key = "AFD311832EDEEAEF";
-    private const string Pkcs7Iv = "2011121211143000";
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
     private static readonly Uri LcmTokenEndpoint =
@@ -40,11 +35,6 @@ internal sealed class BlcpChatroomSender
         var account = request.Account;
         var selfInfo = request.SelfInfo;
         var forumLevel = request.ForumLevel;
-        var chatroomId = request.ChatroomId;
-        var forumId = request.ForumId;
-        var text = request.Text;
-        var mentions = request.Mentions;
-        var robotCode = request.RobotCode;
 
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(selfInfo);
@@ -62,11 +52,15 @@ internal sealed class BlcpChatroomSender
             true);
 
         var token = await GenerateLcmTokenAsync(account.CuidGalaxy2, cancellationToken);
-        await PerformHandshakeAsync(sslStream, account, token, cancellationToken);
-        var loginPayload = await PerformLoginAsync(sslStream, account, selfInfo, cancellationToken);
-        return await SendChatroomPayloadAsync(sslStream, account, selfInfo, forumLevel, loginPayload, chatroomId,
-            forumId,
-            text, mentions, robotCode, cancellationToken);
+        return await SendConnectedAsync(sslStream, request, token, cancellationToken);
+    }
+
+    internal async Task<bool> SendConnectedAsync(Stream stream, ChatroomSendRequest request, string token,
+        CancellationToken cancellationToken)
+    {
+        await PerformHandshakeAsync(stream, request.Account, token, cancellationToken);
+        var loginPayload = await PerformLoginAsync(stream, request.Account, request.SelfInfo, cancellationToken);
+        return await SendChatroomPayloadAsync(stream, request, loginPayload, cancellationToken);
     }
 
     private async Task<string> GenerateLcmTokenAsync(string cuidGalaxy2, CancellationToken cancellationToken)
@@ -103,7 +97,7 @@ internal sealed class BlcpChatroomSender
         return json["token"]?.Value<string>() ?? string.Empty;
     }
 
-    private async Task PerformHandshakeAsync(SslStream stream, Account account, string token,
+    private async Task PerformHandshakeAsync(Stream stream, Account account, string token,
         CancellationToken cancellationToken)
     {
         var correlationId = CreateCorrelationId();
@@ -129,8 +123,8 @@ internal sealed class BlcpChatroomSender
             }
         };
 
-        await WriteFrameAsync(stream, rpcBody, rpcData.ToByteArray(), cancellationToken);
-        var (_, lcmBody) = await ReadFrameAsync(stream, cancellationToken);
+        await ChatroomFrames.WriteAsync(stream, rpcBody, rpcData.ToByteArray(), cancellationToken);
+        var (_, lcmBody) = await ChatroomFrames.ReadAsync(stream, cancellationToken);
         var rpcResponse = RpcData.Parser.ParseFrom(lcmBody);
         var lcmResponse = rpcResponse.LcmResponse;
         if (!string.Equals(lcmResponse.ErrorMsg, "success", StringComparison.OrdinalIgnoreCase) ||
@@ -138,7 +132,7 @@ internal sealed class BlcpChatroomSender
             throw new TiebaProtocolException("BLCP handshake failed.");
     }
 
-    private async Task<LoginPayload> PerformLoginAsync(SslStream stream, Account account, UserInfo selfInfo,
+    private async Task<LoginPayload> PerformLoginAsync(Stream stream, Account account, UserInfo selfInfo,
         CancellationToken cancellationToken)
     {
         var firstLogin = new
@@ -202,101 +196,19 @@ internal sealed class BlcpChatroomSender
             secondResponse["uk"]?.Value<long>() ?? selfInfo.Uk);
     }
 
-    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
-        Justification =
-            "The BLCP payload builder keeps required protocol fields explicit so chatroom send packing remains auditable against the upstream message shape.")]
-    private async Task<bool> SendChatroomPayloadAsync(SslStream stream, Account account, UserInfo selfInfo,
-        ForumLevelInfo forumLevel, LoginPayload loginPayload, long chatroomId, ulong forumId, string text,
-        IReadOnlyList<ChatroomMention>? mentions, int robotCode, CancellationToken cancellationToken)
+    private async Task<bool> SendChatroomPayloadAsync(Stream stream, ChatroomSendRequest request,
+        LoginPayload loginPayload, CancellationToken cancellationToken)
     {
-        var requestData = BuildChatroomRequestData(account, selfInfo, forumLevel, loginPayload, chatroomId, forumId,
-            text, mentions, robotCode);
+        var requestData = ChatroomPayload.Build(request, loginPayload.TriggerId, loginPayload.Uk, TimeProvider.System);
         var response = await SendJsonRpcAsync(stream, 3, 185, requestData, cancellationToken, "err_code");
         return response["err_code"]?.Value<int>() == 0;
-    }
-
-    private static JObject BuildChatroomRequestData(Account account, UserInfo selfInfo, ForumLevelInfo forumLevel,
-        LoginPayload loginPayload, long chatroomId, ulong forumId, string text, IReadOnlyList<ChatroomMention>? mentions,
-        int robotCode)
-    {
-        var portraitWithTimestamp = $"{selfInfo.Portrait}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
-        var name = string.IsNullOrWhiteSpace(selfInfo.NickName) ? selfInfo.ShowName : selfInfo.NickName;
-        var bduk = GetBdukFromUserId(selfInfo.UserId.ToString());
-
-        var contentExt = new JObject
-        {
-            ["main_data"] = BuildMainData(forumLevel.UserLevel, selfInfo.IsVip, selfInfo.GLevel, forumId,
-                selfInfo.Portrait,
-                name),
-            ["is_sys_msg"] = 0,
-            ["version"] = string.Empty,
-            ["portrait"] = portraitWithTimestamp,
-            ["robot_role"] = 0,
-            ["role"] = 0,
-            ["send_status"] = 0,
-            ["from"] = AndroidPlatform,
-            ["session_id"] = chatroomId,
-            ["type"] = 1,
-            ["user_name"] = name,
-            ["level"] = forumLevel.UserLevel,
-            ["forum_id"] = forumId
-        };
-
-        contentExt["content"] = robotCode == -1
-            ? JObject.FromObject(new { })
-            : JObject.FromObject(new { robot_params = new { scene = "tieba_group_chat", type = robotCode } });
-
-        var textPayload = new JObject
-        {
-            ["room_id"] = chatroomId.ToString(),
-            ["type"] = "0",
-            ["to_uid"] = "0",
-            ["vip"] = selfInfo.IsVip ? "1" : "0",
-            ["name"] = name,
-            ["portrait"] = portraitWithTimestamp,
-            ["content_type"] = "0",
-            ["content_body"] = JsonConvert.SerializeObject(new { text }, Formatting.None),
-            ["src"] = string.Empty,
-            ["baidu_uk"] = bduk,
-            ["ext"] = JsonConvert.SerializeObject(contentExt, Formatting.None)
-        };
-
-        if (mentions is { Count: > 0 })
-            textPayload["at_data"] = BuildAtData(mentions);
-
-        var content = new JObject { ["text"] = JsonConvert.SerializeObject(textPayload, Formatting.None) };
-
-        return new JObject
-        {
-            ["method"] = 185,
-            ["mcast_id"] = chatroomId,
-            ["role"] = 3,
-            ["token"] = account.Bduss,
-            ["appid"] = ChatAppId,
-            ["uk"] = loginPayload.Uk == 0 ? selfInfo.Uk : loginPayload.Uk,
-            ["origin_id"] = loginPayload.TriggerId,
-            ["type"] = 81,
-            ["app_safe_ext"] =
-                JsonConvert.SerializeObject(new { haotianjing = new { zid = account.ZId ?? string.Empty } },
-                    Formatting.None),
-            ["content"] = JsonConvert.SerializeObject(content, Formatting.None),
-            ["msg_key"] = GetMsgKey(bduk),
-            ["account_type"] = 1,
-            ["sdk_version"] = ChatSdkVersion,
-            ["event_list"] = JArray.FromObject(new object[]
-            {
-                new { @event = "CClickSendBegin", timestamp_ms = 0 },
-                new { @event = "CSendBegin", timestamp_ms = 0 },
-                new { @event = "CIMSendBegin", timestamp_ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }
-            })
-        };
     }
 
     [SuppressMessage("Minor Code Smell",
         "S2325:Methods and properties that don't access instance data should be static",
         Justification =
             "This helper remains an instance method so existing transport tests can exercise it through the same reflection-based seam as the rest of the sender implementation.")]
-    private async Task<JObject> SendJsonRpcAsync(SslStream stream, long serviceId, long methodId, object payload,
+    private async Task<JObject> SendJsonRpcAsync(Stream stream, long serviceId, long methodId, object payload,
         CancellationToken cancellationToken, string expectLcmErrorField)
     {
         var correlationId = CreateCorrelationId();
@@ -305,8 +217,8 @@ internal sealed class BlcpChatroomSender
         json["client_logid"] ??= correlationId;
         json["rpc"] ??= "{\"rpc_retry_time\":0}";
 
-        await WriteFrameAsync(stream, rpcBody, Utf8.GetBytes(json.ToString(Formatting.None)), cancellationToken);
-        var (rpcMeta, lcmBody) = await ReadFrameAsync(stream, cancellationToken);
+        await ChatroomFrames.WriteAsync(stream, rpcBody, Utf8.GetBytes(json.ToString(Formatting.None)), cancellationToken);
+        var (rpcMeta, lcmBody) = await ChatroomFrames.ReadAsync(stream, cancellationToken);
         if (!string.Equals(rpcMeta.Response?.ErrorText, "success", StringComparison.OrdinalIgnoreCase) ||
             rpcMeta.Response?.ErrorCode > 0)
             throw new TiebaProtocolException($"BLCP RPC {serviceId}/{methodId} failed: {rpcMeta.Response?.ErrorText}");
@@ -318,61 +230,6 @@ internal sealed class BlcpChatroomSender
                 $"BLCP payload {serviceId}/{methodId} failed with {expectLcmErrorField}={errorToken.Value<int>()}.");
 
         return response;
-    }
-
-    private static async Task WriteFrameAsync(SslStream stream, byte[] rpcBody, byte[] lcmBody,
-        CancellationToken cancellationToken)
-    {
-        var header = new byte[12];
-        header[0] = (byte)'l';
-        header[1] = (byte)'c';
-        header[2] = (byte)'p';
-        header[3] = 1;
-        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4, 4), rpcBody.Length + lcmBody.Length);
-        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(8, 4), rpcBody.Length);
-        await stream.WriteAsync(header, cancellationToken);
-        await stream.WriteAsync(rpcBody, cancellationToken);
-        await stream.WriteAsync(lcmBody, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
-    }
-
-    private static async Task<(RpcMeta RpcMeta, byte[] LcmBody)> ReadFrameAsync(SslStream stream,
-        CancellationToken cancellationToken)
-    {
-        var prefix = new byte[4];
-        await ReadExactAsync(stream, prefix, cancellationToken);
-        if (prefix[0] != (byte)'l' || prefix[1] != (byte)'c' || prefix[2] != (byte)'p' || prefix[3] != 1)
-            throw new TiebaProtocolException("Invalid BLCP response prefix.");
-
-        var lengths = new byte[8];
-        await ReadExactAsync(stream, lengths, cancellationToken);
-        var totalLength = BinaryPrimitives.ReadInt32BigEndian(lengths.AsSpan(0, 4));
-        var rpcLength = BinaryPrimitives.ReadInt32BigEndian(lengths.AsSpan(4, 4));
-        if (totalLength < rpcLength || rpcLength <= 0)
-            throw new TiebaProtocolException("Invalid BLCP response lengths.");
-
-        var payload = new byte[totalLength];
-        await ReadExactAsync(stream, payload, cancellationToken);
-        var rpcBody = payload.AsSpan(0, rpcLength).ToArray();
-        var lcmBody = payload.AsSpan(rpcLength).ToArray();
-        var rpcMeta = RpcMeta.Parser.ParseFrom(rpcBody);
-
-        if (rpcMeta.CompressType == 1)
-            lcmBody = DecompressGzip(lcmBody);
-
-        return (rpcMeta, lcmBody);
-    }
-
-    private static async Task ReadExactAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)
-    {
-        var read = 0;
-        while (read < buffer.Length)
-        {
-            var length = await stream.ReadAsync(buffer.AsMemory(read, buffer.Length - read), cancellationToken);
-            if (length == 0)
-                throw new EndOfStreamException("BLCP stream closed unexpectedly.");
-            read += length;
-        }
     }
 
     private static byte[] BuildRpcBody(long serviceId, long methodId, long correlationId, int needCommon)
@@ -394,115 +251,6 @@ internal sealed class BlcpChatroomSender
         return rpcMeta.ToByteArray();
     }
 
-    private static JArray BuildAtData(IReadOnlyList<ChatroomMention> mentions)
-    {
-        var array = new JArray();
-        foreach (var mention in mentions)
-            array.Add(JObject.FromObject(new
-            {
-                at_type = "user",
-                at_baidu_uk = GetBdukFromUserId(mention.UserId.ToString()),
-                at_name = mention.Name,
-                at_portrait = mention.Portrait,
-                position = mention.Position.ToString()
-            }));
-
-        return array;
-    }
-
-    private static JArray BuildMainData(int level, bool vip, int gLevel, ulong forumId, string portrait, string name)
-    {
-        var mainData = new JArray();
-        if (vip)
-            mainData.Add(JObject.FromObject(new
-            {
-                icon = new
-                {
-                    height = 75,
-                    priority = 2,
-                    schema =
-                        "https://tieba.baidu.com/mo/q/hybrid-business-vip/tbvip?customfullscreen=1&nonavigationbar=1",
-                    type = "1",
-                    url = "https://tieba-ares.cdn.bcebos.com/mis/2023-7/1689061482682/13afea50121d.png",
-                    width = 75
-                },
-                type = 2
-            }));
-
-        var nameData = new JObject
-        {
-            ["text"] = new JObject
-            {
-                ["short_enable"] = 1,
-                ["short_length"] = 5,
-                ["short_priority"] = 1,
-                ["priority"] = 1,
-                ["str"] = name,
-                ["suffix"] = "...",
-                ["type"] = "1"
-            },
-            ["type"] = 1
-        };
-
-        if (vip)
-        {
-            var textToken = (JObject)nameData["text"]!;
-            textToken["text_color"] = JObject.FromObject(new { day = "CAM_X0301", night = "CAM_X0301", type = 2 });
-        }
-
-        mainData.Add(nameData);
-        mainData.Add(JObject.FromObject(new
-        {
-            icon = new
-            {
-                height = 15,
-                priority = 5,
-                schema =
-                    "https://tieba.baidu.com/mo/q/hybrid-main-user/taskCenter?customfullscreen=1&nonavigationbar=1",
-                type = "3",
-                url = $"local://icon/icon_mask_level_usergrouth_{gLevel}?type=webp",
-                width = 24
-            },
-            type = 2
-        }));
-        mainData.Add(JObject.FromObject(new
-        {
-            icon = new
-            {
-                height = 12,
-                priority = 2,
-                schema =
-                    $"https://tieba.baidu.com/mo/q/wise-bawu-core/forum-level?customfullscreen=1&forum_id={forumId}&nonavigationbar=1&obj_locate=5&portrait={portrait}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
-                type = "4",
-                url = $"local://icon/icon_level_{level:00}?type=webp",
-                width = 16
-            },
-            type = 2
-        }));
-
-        return mainData;
-    }
-
-    private static string GetBdukFromUserId(string userId)
-    {
-        using var aes = Aes.Create();
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.PKCS7;
-        aes.Key = Encoding.ASCII.GetBytes(Pkcs7Key);
-        aes.IV = Encoding.ASCII.GetBytes(Pkcs7Iv);
-        using var encryptor = aes.CreateEncryptor();
-        var encrypted = encryptor.TransformFinalBlock(Encoding.UTF8.GetBytes(userId), 0, userId.Length);
-        return Convert.ToBase64String(encrypted).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    private static string GetMsgKey(string bduk)
-    {
-        Span<byte> randomBytes = stackalloc byte[8];
-        RandomNumberGenerator.Fill(randomBytes);
-        var random = BitConverter.ToInt64(randomBytes);
-        return $"{bduk}{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000}{random}";
-    }
-
     private static long CreateCorrelationId()
     {
         return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000;
@@ -515,15 +263,6 @@ internal sealed class BlcpChatroomSender
     {
         var bytes = MD5.HashData(Utf8.GetBytes(text));
         return Convert.ToHexString(bytes).ToLowerInvariant();
-    }
-
-    private static byte[] DecompressGzip(byte[] payload)
-    {
-        using var source = new MemoryStream(payload);
-        using var gzip = new GZipStream(source, CompressionMode.Decompress);
-        using var target = new MemoryStream();
-        gzip.CopyTo(target);
-        return target.ToArray();
     }
 
     private sealed record LoginPayload(long TriggerId, long Uk);
