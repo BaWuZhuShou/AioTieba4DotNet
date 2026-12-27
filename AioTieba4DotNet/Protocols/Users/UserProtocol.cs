@@ -1,10 +1,3 @@
-using AioTieba4DotNet.Api.AddBlacklistOld;
-using AioTieba4DotNet.Api.DelBlacklistOld;
-using AioTieba4DotNet.Api.FollowUser;
-using AioTieba4DotNet.Api.GetBlacklist;
-using AioTieba4DotNet.Api.GetBlacklistOld;
-using AioTieba4DotNet.Api.GetFans;
-using AioTieba4DotNet.Api.GetFollows;
 using AioTieba4DotNet.Api.GetRankUsers;
 using AioTieba4DotNet.Api.GetSelfInfoInitNickname;
 using AioTieba4DotNet.Api.GetSelfInfoMoIndex;
@@ -16,12 +9,9 @@ using AioTieba4DotNet.Api.GetUserContents;
 using AioTieba4DotNet.Api.GetUserForumInfo;
 using AioTieba4DotNet.Api.Login;
 using AioTieba4DotNet.Api.Profile.GetUInfoProfile;
-using AioTieba4DotNet.Api.RemoveFan;
-using AioTieba4DotNet.Api.SetBlacklist;
 using AioTieba4DotNet.Api.SetNicknameOld;
 using AioTieba4DotNet.Api.SetProfile;
 using AioTieba4DotNet.Api.TiebaUid2UserInfo;
-using AioTieba4DotNet.Api.UnfollowUser;
 using AioTieba4DotNet.Models;
 using AioTieba4DotNet.Models.Shared;
 using AioTieba4DotNet.Models.Users;
@@ -33,6 +23,8 @@ namespace AioTieba4DotNet.Protocols;
 internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumIdentityResolver forumIdentities)
     : IUserProtocol, IMessageUserQueries
 {
+    private readonly UserRelations _relations = new(dispatcher);
+
     public async Task<string> GetTbsAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -85,57 +77,17 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
             cancellationToken);
     }
 
-    public async Task<bool> FollowAsync(string portrait, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    public Task<bool> FollowAsync(string portrait, CancellationToken cancellationToken = default)
+        => _relations.FollowAsync(portrait, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(FollowAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new FollowUser(session.HttpCore).RequestAsync(portrait, ct)),
-            cancellationToken);
-    }
+    public Task<bool> UnfollowAsync(string portrait, CancellationToken cancellationToken = default)
+        => _relations.UnfollowAsync(portrait, cancellationToken);
 
-    public async Task<bool> UnfollowAsync(string portrait, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    public Task<UserList> GetFollowsAsync(long userId, int pn, CancellationToken cancellationToken = default)
+        => _relations.GetFollowsAsync(userId, pn, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(UnfollowAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new UnfollowUser(session.HttpCore).RequestAsync(portrait, ct)),
-            cancellationToken);
-    }
-
-    public async Task<UserList> GetFollowsAsync(long userId, int pn, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidatePageNumber(pn);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<UserList>(
-                nameof(GetFollowsAsync),
-                TiebaOperationCapabilities.HttpOnly(),
-                (session, ct) => new GetFollows(session.HttpCore).RequestAsync(userId, pn, ct)),
-            cancellationToken);
-    }
-
-    public async Task<UserList> GetFansAsync(long userId, int pn, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidatePageNumber(pn);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<UserList>(
-                nameof(GetFansAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new GetFans(session.HttpCore).RequestAsync(userId, pn, ct)),
-            cancellationToken);
-    }
+    public Task<UserList> GetFansAsync(long userId, int pn, CancellationToken cancellationToken = default)
+        => _relations.GetFansAsync(userId, pn, cancellationToken);
 
     public async Task<UserInfo> GetPanelInfoAsync(string nameOrPortrait,
         CancellationToken cancellationToken = default)
@@ -170,7 +122,7 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
         var initNickname = await GetSelfInfoInitNicknameAsync(cancellationToken);
         var moIndex = await GetSelfInfoMoIndexAsync(cancellationToken);
 
-        return MergeSelfInfo(initNickname, moIndex);
+        return SelfProfile.Merge(initNickname, moIndex);
     }
 
     public async Task<UserInfo> GetSelfInfoInitNicknameAsync(CancellationToken cancellationToken = default)
@@ -214,86 +166,25 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
             cancellationToken);
     }
 
-    public async Task<BlacklistUsers> GetBlacklistAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    public Task<BlacklistUsers> GetBlacklistAsync(CancellationToken cancellationToken = default)
+        => _relations.GetBlacklistAsync(cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<BlacklistUsers>(
-                nameof(GetBlacklistAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new GetBlacklist(session.HttpCore).RequestAsync(ct)),
-            cancellationToken);
-    }
-
-    public async Task<BlacklistOldUsers> GetBlacklistOldAsync(int pn, int rn,
+    public Task<BlacklistOldUsers> GetBlacklistOldAsync(int pn, int rn,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidatePageNumber(pn);
-        ValidatePageSize(rn);
+        => _relations.GetBlacklistOldAsync(pn, rn, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<BlacklistOldUsers>(
-                nameof(GetBlacklistOldAsync),
-                TiebaOperationCapabilities.WebSocketPreferred(true),
-                (session, ct) => new GetBlacklistOld(session.HttpCore, session.WsCore).RequestHttpAsync(pn, rn, ct),
-                (session, ct) => new GetBlacklistOld(session.HttpCore, session.WsCore).RequestWsAsync(pn, rn, ct)),
-            cancellationToken);
-    }
-
-    public async Task<bool> SetBlacklistAsync(long userId, BlacklistType type,
+    public Task<bool> SetBlacklistAsync(long userId, BlacklistType type,
         CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        => _relations.SetBlacklistAsync(userId, type, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(SetBlacklistAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new SetBlacklist(session.HttpCore).RequestAsync(userId, type, ct)),
-            cancellationToken);
-    }
+    public Task<bool> AddBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
+        => _relations.AddBlacklistOldAsync(userId, cancellationToken);
 
-    public async Task<bool> AddBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+    public Task<bool> RemoveBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
+        => _relations.RemoveBlacklistOldAsync(userId, cancellationToken);
 
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(AddBlacklistOldAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new AddBlacklistOld(session.HttpCore).RequestAsync(userId, ct)),
-            cancellationToken);
-    }
-
-    public async Task<bool> RemoveBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(RemoveBlacklistOldAsync),
-                TiebaOperationCapabilities.HttpOnly(true),
-                (session, ct) => new DelBlacklistOld(session.HttpCore).RequestAsync(userId, ct)),
-            cancellationToken);
-    }
-
-    public async Task<bool> RemoveFanAsync(long userId, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-
-        return await dispatcher.ExecuteAsync(
-            new TiebaOperationDescriptor<bool>(
-                nameof(RemoveFanAsync),
-                TiebaOperationCapabilities.HttpOnly(true, true),
-                (session, ct) => new RemoveFan(session.HttpCore).RequestAsync(userId, ct)),
-            cancellationToken);
-    }
+    public Task<bool> RemoveFanAsync(long userId, CancellationToken cancellationToken = default)
+        => _relations.RemoveFanAsync(userId, cancellationToken);
 
     public async Task<UserInfo> GetUserInfoWebAsync(int userId,
         CancellationToken cancellationToken = default)
@@ -453,12 +344,6 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
             throw new ArgumentOutOfRangeException(nameof(pn), pn, "Page number must be positive.");
     }
 
-    private static void ValidatePageSize(int rn)
-    {
-        if (rn <= 0)
-            throw new ArgumentOutOfRangeException(nameof(rn), rn, "Page size must be positive.");
-    }
-
     private static void ValidateForumId(ulong fid)
     {
         if (fid == 0)
@@ -482,25 +367,5 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
     {
         if (string.IsNullOrWhiteSpace(value))
             throw new ArgumentException(message, paramName);
-    }
-
-    private static UserInfo MergeSelfInfo(UserInfo initNickname, UserInfo moIndex)
-    {
-        return new UserInfo
-        {
-            UserId = moIndex.UserId,
-            Portrait = moIndex.Portrait,
-            UserName = string.IsNullOrEmpty(initNickname.UserName) ? moIndex.UserName : initNickname.UserName,
-            NickNameOld = initNickname.NickNameOld,
-            NickNameNew = moIndex.NickNameNew,
-            TiebaUid = initNickname.TiebaUid,
-            Gender = moIndex.Gender,
-            PostNum = moIndex.PostNum,
-            FanNum = moIndex.FanNum,
-            FollowNum = moIndex.FollowNum,
-            ForumNum = moIndex.ForumNum,
-            Sign = moIndex.Sign,
-            IsVip = moIndex.IsVip
-        };
     }
 }
