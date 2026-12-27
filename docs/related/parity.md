@@ -1,17 +1,23 @@
 # 对齐台账
 
-这份文档是 AioTieba4DotNet 当前唯一的对齐真源。它同时承担两项职责：
+这份文档记录 AioTieba4DotNet 与 Python `aiotieba` 的对应关系，是本仓库唯一生效的对齐台账。
 
-1. 冻结仓库面对上游 `aiotieba` 的公开能力对齐范围。
-2. 记录内部 `Api/**` 实现与上游 Python 族系 的对应关系，以及认证需求注记。
+1. 区分最新上游源码、已发布版本、C# 已有能力与待处理差异。
+2. 记录内部 `Api/**` 实现、原始 Python 包路径和认证要求。
 
-它不是上手教程，也不是迁移指南。第一次接入请先看 [README](../../README.md) 和 [快速开始](../guide/getting-started.md)；需要理解公开模块时请看 `docs/how-to/*` 与 `docs/reference/modules.md`；需要核对“这个能力对齐到哪一层、内部实现落在哪个族系”，再回到这份台账。
+首次接入请看 [README](../../README.md) 和[快速开始](../guide/getting-started.md)。查找公开调用方式请看[模块参考](../reference/modules.md)。维护现有能力时，先查[最新差异](#最新源码与-v3-的差异)，再查下方的实现映射与族系表。
 
 ## 上游基线
 
-对齐基线为 [lumina37/aiotieba](https://github.com/lumina37/aiotieba) 的 `v4.6.4`，固定在提交 [`04f8e431f87507a6228b42061c70d298b34317ff`](https://github.com/lumina37/aiotieba/tree/04f8e431f87507a6228b42061c70d298b34317ff)。
+本次核对日期为 2026-12-27。**后续对标以最新源码快照为准，已有 C# 接口继续按 v3 契约验收**。下面的差异表记录待核对与待决策项。其余表格中的“已实现”仅表示现有 C# 能力有对应实现，不保证已与新版 Python 逐字段、逐请求一致。
 
-对照范围包括上游 `aiotieba/api/**/__init__.py` 和 `aiotieba/__init__.py` 中的导出。使用本地 `aiotieba/` 副本前，先核对仓库、标签和提交。无法确认版本时，以链接中的源码为准。
+| 用途 | 固定版本 | 如何使用 |
+| --- | --- | --- |
+| 当前源码基线 | [master 于 2026-12-10 的提交 `02a503f205ab8b982efe4786e13e670cd97e7677`](https://github.com/lumina37/aiotieba/tree/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba) | 新的行为核对、协议和模型差异均引用这个提交。源码根目录已改为 `src/aiotieba/` |
+| 最新正式版 | [GitHub v4.9.0](https://github.com/lumina37/aiotieba/releases/tag/v4.9.0)、[PyPI 4.9.0](https://pypi.org/project/aiotieba/4.9.0/)，2026-11-21 的 [`29d2aa2573eead7a0803ef2aa1eda9cd68b713d7`](https://github.com/lumina37/aiotieba/tree/29d2aa2573eead7a0803ef2aa1eda9cd68b713d7) | 判断调用方实际可安装的版本。与源码基线间有 [10 个提交](https://github.com/lumina37/aiotieba/compare/29d2aa2573eead7a0803ef2aa1eda9cd68b713d7...02a503f205ab8b982efe4786e13e670cd97e7677)，涉及连接初始化和网络实现等。下述导出、公开方法签名和协议源文件未继续变化 |
+| 原映射来源 | [v4.6.4 的 `04f8e431f87507a6228b42061c70d298b34317ff`](https://github.com/lumina37/aiotieba/tree/04f8e431f87507a6228b42061c70d298b34317ff/aiotieba) | 查找仍受支持的历史入口、原路径及原有语义。旧版源码根目录为 `aiotieba/` |
+
+本地 `aiotieba/` 是忽略提交的独立参考仓库。复核时检查 `git -C aiotieba remote get-url origin`、`git -C aiotieba rev-parse HEAD` 和 `git -C aiotieba status --short`。没有副本时可读固定链接。下次同步同时核对官方发版、默认分支和提交关系，保留原始证据，避免用浮动分支名替代固定基线。
 
 这份台账采用以下解释规则：
 
@@ -30,7 +36,130 @@
 - **功能分组** 便于按业务场景查找接口。各组之间没有测试执行顺序或前置依赖。
 - [公开 API 覆盖矩阵](./public-api-coverage-matrix.md) 列出各接口的测试覆盖情况和可用的 `Api:*` 筛选条件。标为 `Deferred with rationale` 的接口已实现，但尚未通过直接在线验证。暂缓原因和所需测试条件见对应行。
 
+## 最新源码与 v3 的差异
+
+对比 [旧版 Client](https://github.com/lumina37/aiotieba/blob/04f8e431f87507a6228b42061c70d298b34317ff/aiotieba/client.py)、[新版 Client](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/client.py)、[包入口](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/__init__.py)、[API 源码树](https://github.com/lumina37/aiotieba/tree/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api)与 C# 六个模块、内部请求和模型，得到以下静态差异。
+
+| 比对对象 | 原版 → 新版 | 统计口径 |
+| --- | --- | --- |
+| `Client` 公开方法 | 100 → 116，新增 20、移除 4、同名签名变化 18 | 解析类中直接定义的函数，排除下划线开头的成员与 `account` 属性。旧版重名的 `get_group_msg` 取最后一个定义。比较参数、注解、默认值与返回注解 |
+| 非空 API 包 | 98 → 119，新增 26、移除 5，另有 8 个包的导出集合变化 | 遍历 `api/**/__init__.py`，按包路径和直接导入名含别名计数，保留嵌套包，去掉两个空标记。共 373 → 439 个包与符号组合，增加 89、移除 23 |
+| C# 原有 94 条内部映射 | 89 条仍有同路径包，5 条仅适用于历史路径 | 只比较包路径。身份相同仍要核对参数、字段、返回与失败路径。支撑包、组合调用和公开方法不一一对应 |
+
+本轮按现有行为构造离线测试，新增能力另开批次。每项转为“已对齐”前需给出固定上游依据、可复现输入、C# 当前与目标结果、异常和取消行为、兼容性决定及验证记录。公开契约有变化时另行评估版本、迁移说明与[覆盖矩阵](./public-api-coverage-matrix.md)。涉及写入的在线验证另需专用资源与明确授权。没有实网证据时只报告已完成的静态或离线验证。
+
+### 新增的 20 个公开方法
+
+| 上游方法 | C# 现状与责任模块 | 独立批次需要确认的条件 |
+| --- | --- | --- |
+| `add_poll` | Threads 有投票模型，缺投票操作 | 选项从 1 开始，核对重复项、无效选项、已投票和错误回执，禁止隐式重发 |
+| `follow_forums` | Forums 有单吧关注 | 核对混合名称与 ID、批量上限、重复及部分失败。逐个关注不能当成等价实现 |
+| `get_follow_forums_pc` | Forums 有 `GetFollowForumsAsync` | 复核 PC 数据源、用户标识、页码和独有字段，确定是否需要独立模型 |
+| `search_in_forum` | Forums 有 `SearchExactAsync` | 核对吧内搜索的筛选、范围、默认条数、空页及返回模型，再决定能否复用 |
+| `search_global` | Forums 缺全吧搜索 | 单独验证排序、分页、跨吧来源与结果类型 |
+| `get_agrees` | Messages 有提及、回复和群消息，缺获赞列表 | 核对 `last_agree_id` 游标、空页和被赞对象的关联 |
+| `get_bawu_memberlist` | Admins 缺吧务后台的会员列表查询 | 与 Forums 的普通会员列表分开，验证标识筛选、权限和分页 |
+| `get_bawu_task` | Admins 缺吧主考核查询 | 核对权限拒绝、统计时段、空任务与返回字段 |
+| `get_chatroom_blocks` | Messages 缺吧群禁言列表 | 核对群归属、分页、到期状态和权限错误 |
+| `get_chatroom_detail` | Messages 缺吧群详情 | 验证最近消息 ID、时间、群资料和机器人字段 |
+| `get_chatroom_msgs` | Messages 有私信群组读取 | 单独验证吧群历史消息的定位、顺序与去重，避免复用私信游标 |
+| `block_chatroom_user` | 缺吧群禁言 | 明确吧群管理归属，核对时长、授权和不可重复写入的边界 |
+| `unblock_chatroom_user` | 缺吧群解禁 | 核对目标与禁言状态，区分不存在、无权限和成功 |
+| `withdraw_chatroom_msg` | 缺吧群撤回 | 核对消息身份、所有权、时效、失败和不可逆影响 |
+| `get_self_posts` | Users 有按用户 ID 查询的 `GetPostsAsync` | 单独核对本人身份、分页与可见范围，不能用任意用户场景替代 |
+| `get_self_threads` | Users 有 `GetThreadsAsync` | 单独验证本人及 `public_only=False` 的可见性，维持现有公开默认值 |
+| `get_user_posts_pc` | Users 缺 PC 内容来源 | 比较分组、分页、内容片段和字段缺省 |
+| `remove_invalid_fans` | Users 有单个粉丝移除能力 | 确认处理范围、权限、失败与实际影响，批量写入单独评估 |
+| `get_recover_info` | Threads 已有按吧名或 ID 的 `GetRecoverInfoAsync` | 重放主题、楼层与缺省 `pid`，确认映射即可，不重复新增 |
+| `close` | `TiebaClient.Dispose()` 已负责释放 | 比较异步收尾、在途操作、重复释放与外部资源所有权，再判断是否需要扩展 |
+
+### 移除的 4 个方法与失效的 5 个包路径
+
+这两组有交集。以下历史包路径均以 `aiotieba.api.` 为前缀。保留 C# 能力与历史来源。只有确认替代协议、调用方影响、迁移和发布策略后才评估替换或弃用。
+
+| 原方法或包 | 源码基线 | C# 兼容边界与复核条件 |
+| --- | --- | --- |
+| `add_post` 方法和包 | 均移除 | 保留 `Threads.AddPostAsync`。`add_poll` 用于投票，与回复无关。需要单独证明回复请求、回执与清理路径 |
+| `search_exact` 方法和包 | 均移除，出现 `search_in_forum` 和 `search_global` | 保留 `Forums.SearchExactAsync`，分别验证搜索范围、排序、分页和结果形状 |
+| `get_forum_level` 方法 | 同名 API 包仍在 | 保留 `Forums.GetForumLevelAsync`。核对独立调用和吧群发送前置查询的差别 |
+| `sign_growth_share` 方法 | `sign_growth` 仍在 | 保留 `Forums.SignGrowthAsync`。不得将分享动作和普通成长签到混为一项 |
+| `get_self_follow_forums_v1` 包 | 包移除，本人关注列表入口也改变了分页 | 保留 `Forums.GetSelfFollowForumsV1Async` 和非 V1 入口。对照分页终止、返回明细及空列表 |
+| `init_websocket` 包 | `Client.init_websocket` 仍在，初始化涉及 `upload_ws_sec` | 保留 `Client.InitWebSocketAsync`。分开核对连接预热与消息游标的初始化、失败回滚和并发 |
+| `init_z_id` 包 | 新路径为 `init_zid` | 保留 `Client.InitZIdAsync`。确认来源、调用时机、返回和失败后可重试性，再调整内部映射 |
+
+### 同名但签名变化的 18 个方法
+
+| 上游方法 | 新版变化 | C# 保留项与修复条件 |
+| --- | --- | --- |
+| `del_posts`、`del_threads`、`handle_unblock_appeals`、`get_group_msg` | ID 参数从列表改为 `Iterable[int]` | 保留现有集合参数，核对枚举次数、顺序、空集、重复项、批量上限和操作标志 |
+| `get_bawu_blacklist`、`get_unblock_appeals` | 增加 `id_` 筛选 | 保留未筛选查询。复核标识种类、权限、默认页大小和无结果 |
+| `get_bawu_postlogs`、`get_bawu_userlogs` | `search_value` 改为 `id_`，时间注解改用别名，日志类型改名 | 保留查询选项对象，核对用户名、ID、搜索类型、时间边界和操作人字段 |
+| `get_blocks` | `name` 改为可选的 `id_` | 保留 `GetBlocksAsync` 的 `userName` 语义。验证空值与各类标识转换 |
+| `get_comments` | 新增排序参数，默认 `CommentSortType.ASC` | 保留 `GetCommentsAsync` 的定位与分页。对照缺省排序与明确指定时的请求及结果 |
+| `get_roomlist_by_fid`、`join_chatroom` | `forum_id` 改 `fid`，`room_id` 改 `chatroom_id` | 复核 ID 映射。C# 查询房间列表和发送吧群消息不等于有独立的入群操作 |
+| `get_self_follow_forums` | 不再接收 `pn`、`rn` | 保留 `GetSelfFollowForumsAsync` 的默认值，验证完整性、空结果和 `has_more` 来源 |
+| `get_user_posts`、`get_user_threads` | 用户标识必填，后者移除 `public_only`，本人操作另列 | 保留 Users 的两个具名查询及 `publicOnly=true`。验证本人、他人、公开与不可见内容的边界 |
+| `init_websocket` | 新增 `client_version`、`full` | 验证预热与完整初始化的条件、连接复用和资源释放，不擅改 C# 默认路径 |
+| `recover` | [批量恢复](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/client.py#L2304-L2323) 接收一组 `RecoverReq`，说明限定至多 20 项 | 保留 `RecoverAsync` 的单项参数。扩展前验证 0、1、20、21 项，主题、楼层、隐藏、失败回执与部分成功 |
+| `send_chatroom_msg` | `forum_id`、`atuser_ids`、`robotc` 改为 `fid`、`at_user_ids`、`robot`，提及列表接受可迭代对象 | 保留 `SendChatroomMessageAsync`。核对提及位置、去重、机器人选项与发送失败后的状态 |
+
+### API 包与顶层导出
+
+以下列出全部新增包路径，嵌套包用点分隔。包名大小写按源码保留。涉及新方法的验证条件见上表，内部支撑包需另外复核调用链。
+
+| 分组 | 相对 `aiotieba.api` 的新增路径 | 额外核对 |
+| --- | --- | --- |
+| 互动、关注与搜索 | `add_poll`、`follow_forums`、`get_follow_forums_pc`、`search_global`、`search_in_forum` | 输入范围、批量语义和返回模型 |
+| 用户与吧务 | `get_bawu_memberlist`、`get_bawu_task`、`get_uinfo_userCard`、`get_user_contents_pc`、`get_user_contents_pc.get_posts`、`remove_invalid_fans` | 用户卡、PC 历史、本人信息和管理视角的字段优先级 |
+| 消息与吧群 | `get_agrees`、`join_chatroom`、`get_chatroom_blocks`、`get_chatroom_detail`、`get_chatroom_msgs`、`block_chatroom_user`、`unblock_chatroom_user`、`withdraw_chatroom_msg` | 区分私信、吧群读取、发送和管理，核对操作权限和回执 |
+| 连接与状态 | `init_baidu_id`、`init_zid`、`upload_ws_sec`、`get_lcm_token`、`login_blcp_cloud_ctrl`、`login_blcp_im`、`login_blcp_lcm` | 对照初始化、状态所有权、取消、异常与释放。独立的支撑包不必逐一暴露给调用方 |
+
+八个原有包的直接导出也发生变化。
+
+| 包 | 导出差异 | 完成复核的条件 |
+| --- | --- | --- |
+| `_classdef` | 增加 `PrivSets`、`UserInfo_ws`，移除该路径的 `Account` | 区分隐私和消息用户模型。顶层 `Account` 仍从 `core` 导出，保留现有构造方式 |
+| `get_bawu_perm` | 增加 `UserInfo_perm` | 验证成员资料与权限标志的关联及缺省值 |
+| `get_bawu_postlogs`、`get_bawu_userlogs` | `Postlog`、`Postlogs`、`Userlog`、`Userlogs` 改为 `BawuPostLog`、`BawuPostLogs`、`BawuUserLog`、`BawuUserLogs` | 核对实际字段及分页，C# 已使用规范名称的部分无需再次改名 |
+| `get_forum` | 增加 `BawuInfo_f` | 验证吧资料的管理成员列表、角色和缺省值 |
+| `recover` | 增加 `RecoverReq`、`RecoverReqs` | 区分恢复对象与返回记录，按上表验证批量边界 |
+| `send_msg`、`set_msg_readed` | 增加 `SendMsgResult`、`SetMsgReadedResult` | 比较服务回执与游标更新。保留 C# 私信返回的消息 ID 和已读返回的布尔值 |
+
+[顶层入口](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/__init__.py) 新增 `PrivSets` 和 `ProxyConfig` 导出。前者需要核对隐私设置的组合、缺省与旧字段兼容，后者需要核对宿主配置和传输适用范围。不要据此增设第二套 C# 配置入口。旧入口的 `os` 等运行环境辅助导入不列为产品契约。
+
+[enums.py](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/enums.py) 的枚举类从 15 个变为 23 个。新增 `BlcpStatus`、`ChatroomBlockDuration`、`CommentSortType`、`ContentType`、`PrivFollow`、`PrivPost`、`SearchGlobalType`、`SearchInForumType`、`ThreadType`，移除 `SearchType`。`BawuType`、`PrivLike`、`PrivReply`、`ReqUInfo` 的成员名称集合发生变化。对照时还要检查数值、组合标志、未知值与序列化，不能只看名称。
+
+### 返回模型与内容分类
+
+对 `api/**/_classdef.py` 和 `api/**/_classdef/*.py` 等模型文件，按相对文件路径和类名匹配，比较非下划线开头的类直接声明的公开注解字段。161 个同路径同名类中有 37 个字段名集合变化。以下按使用场景归纳，字段改成计算属性、继承或改名都可能改变统计，不能据此推断调用方已丢失数据。
+
+| 场景 | 源码差异举例 | 调整 C# 前必须具备的证据 |
+| --- | --- | --- |
+| 主题与楼层内容 | [主题](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_threads/_classdef.py#L105-L124)和[楼层](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_posts/_classdef.py#L180-L204)的 `2`、`11` 属于表情，`4` 是提及并参与文本。C# 的 `ContentMapper` 主题分支把 `2` 归为 `FragAt`、`4` 归为 `FragText`。这个差异在旧上游已经存在 | 各来源的最小输入、当前与目标 `Ats`、`Emojis`、`Texts`、`Frags`、拼接正文和导出结果。先解决提及与文本的类型、顺序和去重兼容问题 |
+| 用户与资料 | [UserInfo 与 PrivSets](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/_classdef/user.py) 使用组合隐私设置，部分来源新增主题数。昵称、会员、资料图和用户在吧内的属性均有变化 | 按来源分别重放字段缺失、零值、权限限制和资料合并优先级，明示旧字段如何保留 |
+| 提及、回复与恢复 | [Reply](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_replys/_classdef.py)、`At`、`Recover` 的对象类型、关联主题和楼层表达变化 | 同一输入验证 ID、作者、文本、内容类型、空引用及兼容属性，分别覆盖 HTTP 与 WebSocket |
+| 主题、评论与用户历史 | 转发状态、收藏数、楼中楼图片、赞踩数、分页总数、用户历史的关联主题与片段变化 | 重放空页、多媒体、已删转发、未知片段和多页边界，验证分页和现有结果集合 |
+| 贴吧和吧务 | 本人关注列表的统计与分页、广场统计、管理角色、黑名单操作人和封禁时间等变化 | 核对统计单位、时间、昵称与身份回退，明确缺字段和确实为零的区别 |
+
+### 协议源文件复核
+
+按 `.proto` 文件名核对，当前 C# 有 66 份，新版上游 64 份，各自内部文件名均唯一。61 份同名文件中，去掉注释与空白后有 41 份文本相同，20 份有差异。文本检查只用于定位复核范围，不能证明网络互通。
+
+| 需要复核的文件，省略 `.proto` | 观察与后续验证 |
+| --- | --- |
+| `ReplyMeReqIdl`、`ReplyMeResIdl` | [上游请求](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api/get_replys/protobuf/ReplyMeReqIdl.proto) 的 `pn` 为 `int32`，`common` 编号为 3。C# 分别为 `string` 和 2。响应结构也有变化。优先用各自版本的样例复核请求字节、错误和解包结果 |
+| `CommitPersonalMsgResIdl`、`CommitReceivedPmsgResIdl`、`UpdateClientInfoResIdl` | 上游返回更多回执和用户字段。验证缺失值、游标推进、重复回执及失败回滚 |
+| `PbContent`、`PbFloorReqIdl`、`Post`、`PostInfoList`、`ThreadInfo`、`User`、`UserPostReqIdl` | 包含头像、排序、用户、主题统计、字段命名及 C# 独有内容。按嵌套类型、字段号、类型和重复性核实，再比较映射结果 |
+| `FrsPageReqIdl`、`FrsPageResIdl`、`GetBawuInfoResIdl` | 核对当前请求分支使用的加载选项、布局数据和角色信息，保留已有解析能力 |
+| `GetDislikeListResIdl`、`GetUserInfoResIdl`、`SetUserBlackReqIdl`、`Lcm`、`Rpc` | 初筛差异涉及声明或导入顺序、生成选项。用描述符确认字段语义，避免只为文本一致而重新生成 |
+| 仅上游同名清单出现 `AddPollReqIdl`、`AddPollResIdl`、`UpdateClientInfoReqIdl` | 投票能力另立需求。连接初始化先查当前等效请求，不能仅凭文件名判断缺功能 |
+| 仅 C# 同名清单出现 `AddPostReqIdl`、`AddPostResIdl`、`LayoutFactory`、`WsReq`、`WsRes` | 先查 C# 调用点、历史来源与兼容约束，保留使用中的文件 |
+
+协议变更需单独审阅源文件和再生成差异，验证双目标构建、固定离线样例、公开快照与现有调用方。不得直接覆盖本仓库的协议或手改派生的 C# 文件。
+
 ## 内部实现映射与认证注记
+
+下表保留 C# 当前实现所依据的原始包标识。已从新版移除的五个路径在[历史入口表](#移除的-4-个方法与失效的-5-个包路径)中列明，查阅相应源码时使用 v4.6.4。
 
 这一节取代了旧的独立 Python API 映射文件。只要你新增、删除、重命名或移动内部 `Api/**` 实现，就要同步更新这里。
 
@@ -189,7 +318,7 @@
 | `undislike_forum` | `aiotieba.api.undislike_forum` | `IForumModule.UndislikeAsync(ulong)` / `UndislikeAsync(string)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了反感回滚族系的 `BDUSS` / `cuid` / `forum_id` 打包顺序。 |
 | `get_follow_forums` (`FollowForum` / `FollowForums`) | `aiotieba.api.get_follow_forums` | `IForumModule.GetFollowForumsAsync(long userId, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐验证了他人关注列表族系的认证 app-form 打包顺序与分页字段。 |
 | `get_self_follow_forums` (`SelfFollowForum` / `SelfFollowForums`) | `aiotieba.api.get_self_follow_forums` | `IForumModule.GetSelfFollowForumsAsync(int pn = 1, int rn = 200, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了当前账号关注列表的 web form 字段、cookie 与 `Subapp-Type: hybrid` 头语义。 |
-| `get_self_follow_forums_v1` (`SelfFollowForumsV1` / `SelfFollowForumV1`) | `aiotieba.api.get_self_follow_forums_v1` | `IForumModule.GetSelfFollowForumsV1Async(int pn = 1, int rn = 20, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了 V1 同级族系的 `/mg/o/getForumHome` web GET 形状，避免它被折叠进较新的 `_signed` 家族。 |
+| `get_self_follow_forums_v1` (`SelfFollowForumsV1` / `SelfFollowForumV1`) | `aiotieba.api.get_self_follow_forums_v1` | `IForumModule.GetSelfFollowForumsV1Async(int pn = 1, int rn = 20, ...)` | 已实现（历史路径） | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 保留 v3 的 V1 请求与分页容器。新版已移除此包。 |
 | `get_dislike_forums` (`DislikeForum` / `DislikeForums`) | `aiotieba.api.get_dislike_forums` | `IForumModule.GetDislikeForumsAsync(int pn = 1, int rn = 20, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了反感列表的 websocket-preferred→HTTP fallback 家族与 protobuf 分页负载。 |
 
 ## 贴吧发现 / 搜索 / 统计族系
@@ -198,7 +327,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `get_cid` | `aiotieba.api.get_cid` | `IForumModule.GetCidAsync(string, string)` 与 `GetCidAsync(ulong, string)`；内部 `Api/GetCid/GetCid.cs` 会被 forum protocol 和 `IThreadModule.GoodAsync(...)` 复用。 | 已实现 | `论坛发现能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前公开表面把现有内部移植提升到贴吧发现能力上，而不重复实现 API。 |
 | `get_images` (`Image` / `ImageBytes`) | `aiotieba.api.get_images` | `IForumModule.GetImageBytesAsync(string)`、`GetImageAsync(string)`、`GetImageByHashAsync(string, ForumImageSize)` 与 `GetPortraitAsync(string, ForumImageSize)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了图片族系的 `Referer: tieba.baidu.com`、HTTP host/scheme 与 hash/portrait URL 家族，确保不偏离冻结上游。 |
-| `search_exact` (`ExactSearches`) | `aiotieba.api.search_exact` | `IForumModule.SearchExactAsync(string, ...)` 与 `SearchExactAsync(ulong, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了精确搜索的 app-form 字段顺序、排序枚举与分页打包语义。 |
+| `search_exact` (`ExactSearches`) | `aiotieba.api.search_exact` | `IForumModule.SearchExactAsync(string, ...)` 与 `SearchExactAsync(ulong, ...)` | 已实现（历史路径） | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 保留精确搜索的字段顺序、排序与分页语义。新版吧内和全吧搜索分别核对。 |
 | `get_last_replyers` (`Thread_lp` / `Threads_lp` / `UserInfo_lp`) | `aiotieba.api.get_last_replyers` | `IForumModule.GetLastReplyersAsync(string, ...)` 与 `GetLastReplyersAsync(ulong, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了该族系优先 WS、回退 HTTP 的传输顺序，以及 app-proto `frs/page` 负载形状。 |
 | `get_member_users` (`MemberUser` / `MemberUsers`) | `aiotieba.api.get_member_users` | `IForumModule.GetMemberUsersAsync(string, ...)` 与 `GetMemberUsersAsync(ulong, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了成员列表读取的 bawu web GET 查询、header 与 cookie 门槛。 |
 | `get_rank_forums` (`RankForum` / `RankForums`) | `aiotieba.api.get_rank_forums` | `IForumModule.GetRankForumsAsync(string, ...)` 与 `GetRankForumsAsync(ulong, ...)` | 已实现 | `论坛能力对齐` | `Forums` | `贴吧关注/反感/搜索/统计` | 当前对齐冻结了签到排行页的 `/sign/index` 路径、查询参数与 web header 语义。 |
@@ -244,9 +373,9 @@
 
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `add_post` | `aiotieba.api.add_post` | `IThreadModule.AddPostAsync(string fname, long tid, string content, string? showName = null, ...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | `docs/todo.md` 标成了已完成；台账保留了精确的上游写入族系和当前可选 `showName` 映射。 |
+| `add_post` | `aiotieba.api.add_post` | `IThreadModule.AddPostAsync(string fname, long tid, string content, string? showName = null, ...)` | 已实现（历史路径） | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 保留历史回复写入与可选 `showName` 映射。新版已移除此包。 |
 | `agree` | `aiotieba.api.agree` | `IThreadModule.AgreeAsync(...)`、`DisagreeAsync(...)`、`UnagreeAsync(...)` 与 `UndisagreeAsync(...)` 都经由同一个上游族系路由。 | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐冻结了统一 `agree` 旗标族系：`agree_type` 负责赞/踩，`obj_type` 负责主题/楼层/楼中楼，`op_type` 负责撤销，不再把这些入口误记成几个互不相关的实现。 |
-| `del_post` | `aiotieba.api.del_post` | `IThreadModule.DelPostAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | `docs/todo.md` 标成了已完成；台账保留了精确的上游族系。 |
+| `del_post` | `aiotieba.api.del_post` | `IThreadModule.DelPostAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 保留单条删除操作及其上游来源。 |
 | `del_posts` | `aiotieba.api.del_posts` | `IThreadModule.DelPostsAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐冻结了批量删楼层的 restricted moderation lane、逗号拼接 id 载荷，以及仅在 `block=true` 时把 `type` 切到 `2` 的上游语义。 |
 | `del_thread` | `aiotieba.api.del_thread` | `IThreadModule.DelThreadAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐确认单删主题帖当前只有 restricted moderation lane 拥有完整的 recover-proof 路径，不再把它描述成 safe 可替代验证。 |
 | `del_threads` | `aiotieba.api.del_threads` | `IThreadModule.DelThreadsAsync(...)` | 已实现 | `主题写入能力对齐` | `Threads` | `主题写入/管理/签到族系` | 当前对齐冻结了批量删主题帖的 restricted moderation lane、逗号拼接 id 载荷，以及仅在 `block=true` 时把 `type` 切到 `2` 的上游语义。 |
@@ -301,28 +430,28 @@ Messages 族系继续保持当前活动语义：`get_replys` 走 websocket-prefe
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `get_group_msg` (`UserInfo_ws` / `WsMessage` / `WsMsgGroup` / `WsMsgGroups`) | `aiotieba.api.get_group_msg` | `IMessagesModule.GetGroupMessagesAsync(...)`，通过 `MessagesProtocol`、`Api/GetGroupMsg/GetGroupMsg.cs` 与 `Models/Messages/*` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐补充冻结了 websocket bootstrap cursor 顺序语义：当前实现继续复用初始化出的 group 游标，并避免人为排序导致的上游顺序漂移。 |
-| `init_websocket` (`WsMsgGroupInfo`) | `aiotieba.api.init_websocket` | 生命周期 `IClientModule.InitWebSocketAsync(...)`，加上供 `MessagesProtocol` 游标引导消费的内部 `Api/InitWebSocket/InitWebSocket.cs` / `Models/Messages/WsMsgGroupInfo` | 已实现 | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 当前对齐让 `init_websocket` 在 `Client` 上继续保持纯生命周期职责，同时仍然移植了上游响应族系，这样新的 `Messages` 模块就能初始化消息组游标，而不会模糊公开边界。 |
-| `init_z_id` | `aiotieba.api.init_z_id` | `IClientModule.InitZIdAsync(...)` | 已实现 | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | `docs/todo.md` 标成了已完成；台账保留了精确的上游生命周期族系。 |
+| `init_websocket` (`WsMsgGroupInfo`) | `aiotieba.api.init_websocket` | 生命周期 `IClientModule.InitWebSocketAsync(...)`，加上供 `MessagesProtocol` 游标引导消费的内部 `Api/InitWebSocket/InitWebSocket.cs` / `Models/Messages/WsMsgGroupInfo` | 已实现（历史路径） | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 现有包标识来自历史版本。新版客户端仍有初始化入口，底层改用 `upload_ws_sec` 等支撑包。 |
+| `init_z_id` | `aiotieba.api.init_z_id` | `IClientModule.InitZIdAsync(...)` | 已实现（历史路径） | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 现有包标识来自历史版本。新版已改用 `init_zid`。 |
 | `push_notify` (`WsNotify`) | `aiotieba.api.push_notify` | `IMessagesModule.ParsePushNotifications(byte[] payload)`，通过 `Api/PushNotify/PushNotify.cs` 与 `Models/Messages/WsNotify.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐让上游语义保持清晰可见：`push_notify` 在 `Messages` 上被暴露为纯解析入口，而不是推测性的事件总线或后台订阅框架。 |
 | `send_chatroom_msg` | `aiotieba.api.send_chatroom_msg` | `IMessagesModule.SendChatroomMessageAsync(...)`，通过 `MessagesProtocol` 与内部 `Transport/Chatrooms/BlcpChatroomSender.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐补充冻结了 chatroom mention 解析与 BLCP `at_data` 形状：公开表面仍只接收 `atUserIds`，但内部现在会解析昵称/portrait/position 并生成 richer upstream payload。 |
 | `send_msg` | `aiotieba.api.send_msg` | `IMessagesModule.SendMessageAsync(long, ...)` / `SendMessageAsync(string, ...)`，通过 `MessagesProtocol` 与 `Api/SendMsg/SendMsg.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐补充冻结了两个发送入口的 parity：numeric send 继续沿用 private-group `record_id`，name/portrait overload 先解析 user id 再复用同一 websocket 发送路径。 |
 | `set_msg_readed` | `aiotieba.api.set_msg_readed` | `IMessagesModule.SetMessageReadAsync(WsMessage, ...)`，通过 `MessagesProtocol` 与 `Api/SetMsgReaded/SetMsgReaded.cs` 暴露 | 已实现 | `消息与推送能力对齐` | `Messages` | `消息/推送/客户端生命周期` | 当前对齐明确收紧为“只允许 private-message websocket item，并且只复用 bootstrap 得到的 private group id”，不再退回消息对象自带的 `GroupId`。 |
-| `sync` | `aiotieba.api.sync` | `IClientModule.SyncAsync(...)` | 已实现 | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | `docs/todo.md` 标成了已完成；台账保留了精确的上游生命周期族系。 |
+| `sync` | `aiotieba.api.sync` | `IClientModule.SyncAsync(...)` | 已实现 | `客户端生命周期对齐` | `Client` | `消息/推送/客户端生命周期` | 客户端标识同步保留在生命周期模块。 |
 
 ## 来自上游 API 树的支撑 / 导出族系
 
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `_classdef` (`Account`, `TypeMessage`, `Containers`, `Frag*`, `TypeFrag*`, `UserInfo`, `VoteInfo`) | `aiotieba.api._classdef` | 公开支撑模型分布在 `AioTieba4DotNet.Models.*`、`AioTieba4DotNet.Models.Shared`、`AioTieba4DotNet.Models.Messages.MessageEnums.cs` 与 `AioTieba4DotNet.Contracts.Account` 中 | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | v3 把这些支撑导出保留为公开根/契约/模型类型，而不是复刻上游包布局；目前剩余的缺口已经由 `FragUnknown`、公开 `Account` 和 websocket message/group 枚举补齐。 |
+| `_classdef` (`Account`, `TypeMessage`, `Containers`, `Frag*`, `TypeFrag*`, `UserInfo`, `VoteInfo`) | `aiotieba.api._classdef` | 公开支撑模型分布在 `AioTieba4DotNet.Models.*`、`AioTieba4DotNet.Models.Shared`、`AioTieba4DotNet.Models.Messages.MessageEnums.cs` 与 `AioTieba4DotNet.Contracts.Account` 中 | 已实现（原有范围） | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 本行保留原版导出。新版隐私、WebSocket 用户以及 `Account` 所在路径的变化见上方导出差异。 |
 
 ## 影响对齐范围的顶层 `aiotieba` 包导出
 
 | 功能 | 上游模块 | C# 表面 | 状态 | 对齐范围 | 维护责任域 | 功能分组 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 顶层 `Client` 门面 | `aiotieba.__init__ -> Client` | `TiebaClient`、`ITiebaClient`、`DependencyInjection.AddAioTiebaClient(...)`、`ITiebaClientFactory` 与 `TiebaClientFactory` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | `docs/modules.md` 现在把直接入口、DI 入口和工厂入口一起写清楚，因此根客户端契约已经与真实的 v3 表面对齐。 |
+| 顶层 `Client` 门面 | `aiotieba.__init__ -> Client` | `TiebaClient`、`ITiebaClient`、`DependencyInjection.AddAioTiebaClient(...)`、`ITiebaClientFactory` 与 `TiebaClientFactory` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | [模块参考](../reference/modules.md)和[快速开始](../guide/getting-started.md)介绍现有客户端和模块。 |
 | 顶层超时配置 | `aiotieba.__init__ -> TimeoutConfig` | 公开 `TimeoutConfig`，以及 `TiebaOptions.Timeout`、`TiebaOptions.RequestTimeout` 与 `TiebaOptions.MaxReadRetryAttempts` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 独立的 timeout 导出现在已经真实存在，并连接到现有 v3 执行策略上，而不是只存在于文档里的别名。 |
 | 顶层 `Account` 导出 | `aiotieba.__init__ -> Account` | 公开 `AioTieba4DotNet.Contracts.Account`，以及 `TiebaClient(Account)` 与 `ITiebaClientFactory.CreateClient(Account)` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 顶层 account 导出现在可以干净地映射到现有 client/factory 创建路径上，而不是暴露内部会话 account 类型。 |
-| 顶层异常族系 | `aiotieba.__init__ -> exception` | 公开根级 `AioTieba4DotNet.*` 异常（`TiebaException`、`TiebaAuthenticationException`、`TieBaServerException` 等） | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | `docs/todo.md` 从未跟踪过异常表面对齐，所以旧积压并不能作为产品契约参考。 |
-| 顶层通配符枚举导出 | `aiotieba.__init__ -> from .enums import *` | `AioTieba4DotNet.Models*` 下的公开枚举表面，包括 `Gender`、隐私枚举、搜索/排名/管理枚举、`BlacklistType`，以及 websocket `WsStatus` / `GroupType` / `MsgType` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 之前缺失的 websocket/message 枚举现在已经公开，这就补齐了剩余的顶层枚举导出对齐缺口，同时没有发明额外的通配符命名空间。 |
+| 顶层异常族系 | `aiotieba.__init__ -> exception` | 公开根级 `AioTieba4DotNet.*` 异常（`TiebaException`、`TiebaAuthenticationException`、`TieBaServerException` 等） | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 按 v3 的公开异常与调用方可观察到的失败行为逐项核对。 |
+| 顶层通配符枚举导出 | `aiotieba.__init__ -> from .enums import *` | `AioTieba4DotNet.Models*` 下的公开枚举表面，包括 `Gender`、隐私枚举、搜索/排名/管理枚举、`BlacklistType`，以及 websocket `WsStatus` / `GroupType` / `MsgType` | 已实现（原有范围） | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 本行列出现有 C# 枚举。新版枚举的变化与复核条件见上方导出差异。 |
 | 顶层日志辅助项 | `aiotieba.__init__ -> enable_filelog, get_logger, logging` | 根级 `TiebaLogging.EnableFileLog(...)`、`TiebaLogging.GetLogger(...)` 与 `TiebaLogging.Factory` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | v3 现在保留了一个最小化的根日志辅助层来满足对齐，同时仍然兼容正常的 Microsoft.Extensions.Logging 宿主集成。 |
 | 顶层版本导出 | `aiotieba.__init__ -> __version__` | 根级 `VersionInfo.Version` | 已实现 | `文档与公开表面对齐` | `Docs` | `不适用 - 仅文档对齐` | 运行时版本现在从现有程序集信息版本值公开导出，而不是只存在于包元数据和发布文档中。 |
