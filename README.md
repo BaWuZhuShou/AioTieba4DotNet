@@ -79,7 +79,7 @@ npx skills add https://github.com/BaWuZhuShou/AioTieba4DotNet/tree/master/skills
   版 [aiotieba](https://github.com/lumina37/aiotieba)。
 - 修改 `.proto` 后，请运行 `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`，不要手改生成的 `.cs` 文件。
 - 文档站源码位于 `docs/`，本地构建使用 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
-- [在线测试](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Online/README.md)由 MSTest 串行运行，每个用例独立清理。默认的 `Tier:Safe` 也包含真实写入。只查看测试时，在命令末尾加上 `--list-tests`。
+- [在线测试](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Online/README.md)仅在测试进程设置 `TIEBA_ONLINE_ENABLED=1` 时执行，由 MSTest 串行运行并逐项清理。默认选中的 `Tier:Safe` 也包含真实写入。只查看测试时加上 `--list-tests`，无须设置开关。
 - 只做离线验证时，使用 [Governance 测试说明](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Governance/README.md)中的筛选命令，排除两条需要真实连接的 WebSocket 测试。
 
 ## 开源协议

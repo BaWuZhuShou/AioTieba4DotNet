@@ -114,7 +114,7 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 
 - GitHub Actions **不运行 `dotnet test`**
 - 本地在线测试只在 `net11.0` 下运行，避免重复写入。MSTest 串行执行各用例，每个用例独立清理。一个用例失败后，其他满足前提的用例继续执行。
-- Online 项目在命令行未指定筛选条件时默认运行 `Tier:Safe`，其中包含真实写入。只查看匹配的测试时，在命令末尾加上 `--list-tests`。
+- Online 项目仅在测试进程设置 `TIEBA_ONLINE_ENABLED=1` 时加载在线环境并执行用例。命令行未指定筛选条件时默认选择 `Tier:Safe`，其中包含真实写入。使用 `--list-tests` 预览匹配项无须开启开关。
 - GitHub Actions release gate 在 pack / publish 之前检查 restore、build、codegen 和 packaging
 
 ## 发布前最小检查清单
@@ -125,8 +125,8 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 4. `pnpm --dir docs install`
 5. `pnpm --dir docs run build`
 6. 离线验证需排除两条真实 WebSocket 测试，运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "FullyQualifiedName~.Contracts.&FullyQualifiedName!~ThreadWebSocketOnlineContractTests"`
-7. 常规在线验证运行 `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe"`
-8. 仅在需要受限验证、已开启 `restricted.optIn` 且已配置专用账号、权限和资源时运行 `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted"`
+7. 需要常规在线验证时，在 Bash 运行 `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe"`
+8. 仅在需要受限验证、已开启 `restricted.optIn` 且已配置专用账号、权限和资源时运行 `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted"`
 9. 完整检查 README 和 docs 导航链路
 
 ## 相关文档

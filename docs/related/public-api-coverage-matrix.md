@@ -9,10 +9,10 @@ See the [parity ledger](./parity.md) for the pinned upstream revision and the ma
 ## Verification command shorthands
 
 - `build` = `dotnet build AioTieba4DotNet.sln --configuration Release --no-restore`
-- `direct-api-safe(<category>)` = `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe&TestCategory=<category>"`
-- `direct-api-restricted(<category>)` = `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted&TestCategory=<category>"`
+- `direct-api-safe(<category>)` = `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe&TestCategory=<category>"`
+- `direct-api-restricted(<category>)` = `TIEBA_ONLINE_ENABLED=1 dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted&TestCategory=<category>"`
 
-The Online project defaults to `Tier:Safe` when the CLI receives no filter. Safe tests can write to live resources. Append `--list-tests` to preview the selection. MSTest runs the selected tests serially. Each test handles its own cleanup, and a failure does not prevent other eligible tests from running.
+Online tests load their configuration only when the process variable `TIEBA_ONLINE_ENABLED` is exactly `1`. These Bash examples enable a single command. To preview the selection, omit the variable and append `--list-tests`. The Online project defaults to `Tier:Safe` when the CLI receives no filter. Safe tests can write to live resources. MSTest runs the selected tests serially. Each test handles its own cleanup, and a failure does not prevent other eligible tests from running.
 
 ## Disposition legend
 

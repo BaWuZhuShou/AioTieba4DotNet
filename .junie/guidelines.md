@@ -49,7 +49,7 @@
   - [Platform](../AioTieba4DotNet.Tests.Platform/README.md) 提供共享环境、执行基类、仓库路径和清理支持。
   - [Online](../AioTieba4DotNet.Tests.Online/README.md) 在 `Tiers/` 下承载常规和受限场景。MSTest 串行执行，每个用例独立准备和清理，不能依赖其他用例的执行顺序或结果。某个用例失败后，其他满足前提的用例继续执行。
   - [Governance](../AioTieba4DotNet.Tests.Governance/README.md) 检查项目结构、场景发现、覆盖矩阵、配置、清理和公开 API 等契约。只做离线验证时，排除 `ThreadWebSocketOnlineContractTests` 中的两条真实 WebSocket 测试。
-- 直接对 Online 项目运行 `dotnet test`。命令行未提供筛选条件时默认选择 `Tier:Safe`，其中包含真实写入。受限场景需显式选择 `Tier:Restricted`，开启 `restricted.optIn` 并配置专用账号、权限和资源。
+- Online 用例在初始化时检查进程变量 `TIEBA_ONLINE_ENABLED`，精确等于 `1` 才读取在线环境。获准真实执行时仅为单次测试命令设置该值，IDE 运行前应检查继承的环境。命令行未提供筛选条件时默认选择 `Tier:Safe`，其中包含真实写入。受限场景还需显式选择 `Tier:Restricted`，开启 `restricted.optIn` 并配置专用账号、权限和资源。
 - 只查看匹配的测试时加上 `--list-tests`。按接口筛选时，将 `Api:*` 与对应的 `Tier:*` 条件用 `&` 组合。
 - 每个用例通过 `CompensationAudit` 记录清理结果。清理失败或遗留未处理资源时，该用例失败。
 - 任何 README、guide 或示例如果公开宣传可直接使用的在线测试 `Api:*` 过滤面，必须以 `docs/related/public-api-coverage-matrix.md` 为准；deferred、已降级或仅保留在矩阵里的行，不能继续当成稳定首类 `Api:*` 入口对外声明。

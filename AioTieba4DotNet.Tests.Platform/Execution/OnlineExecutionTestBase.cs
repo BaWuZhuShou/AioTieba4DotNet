@@ -3,20 +3,35 @@ using System;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Tests.Platform.Configuration;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Platform.Execution;
 
 public abstract class OnlineExecutionTestBase : IAsyncDisposable
 {
     private readonly OnlineTestCompensationScope _compensation = new();
+    private OnlineTestEnvironment? _environment;
     private bool _disposed;
 
-    protected OnlineExecutionTestBase()
+    protected OnlineExecutionTestBase() { }
+
+    protected OnlineExecutionTestBase(OnlineTestEnvironment environment)
     {
-        Environment = OnlineTestEnvironment.LoadCurrent();
+        ArgumentNullException.ThrowIfNull(environment);
+        _environment = environment;
     }
 
-    protected OnlineTestEnvironment Environment { get; }
+    protected OnlineTestEnvironment Environment => _environment
+        ?? throw new InvalidOperationException("Online execution has not been initialized.");
+
+    [TestInitialize]
+    public void InitializeOnlineExecution()
+    {
+        _environment = null;
+        _environment = OnlineRunPolicy.Load(
+            System.Environment.GetEnvironmentVariable("TIEBA_ONLINE_ENABLED"),
+            OnlineTestEnvironment.LoadCurrent);
+    }
 
     protected OnlineCompensationAudit? LastCompensationAudit => _compensation.GetLastAudit();
 
@@ -55,6 +70,10 @@ public abstract class OnlineExecutionTestBase : IAsyncDisposable
 
 public abstract class OnlineSafeExecutionTestBase : OnlineExecutionTestBase
 {
+    protected OnlineSafeExecutionTestBase() { }
+
+    protected OnlineSafeExecutionTestBase(OnlineTestEnvironment environment) : base(environment) { }
+
     protected void ExecuteSafe(
         string operationName,
         Action<OnlineExecutionScope> action,

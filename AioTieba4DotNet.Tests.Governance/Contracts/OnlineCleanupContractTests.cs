@@ -154,6 +154,8 @@ public sealed class OnlineCleanupContractTests
 
     private sealed class CompensationAuditProbe : OnlineSafeExecutionTestBase
     {
+        public CompensationAuditProbe() : base(SyntheticOnlineEnvironment.Create()) { }
+
         public OnlineTestCompensationScope Scope => Compensation;
 
         public OnlineCompensationAudit? PublishedAudit => LastCompensationAudit;
