@@ -26,7 +26,7 @@ internal delegate Task<bool> SendChatroomMessageHandler(Account account, UserInf
 
 internal sealed class MessagesProtocol(
     TiebaOperationDispatcher dispatcher,
-    IUserProtocol users,
+    IMessageUserQueries users,
     SendChatroomMessageHandler? sendChatroomMessageAsync = null) : IMessagesProtocol
 {
     private readonly MessageCursorStore _cursorStore = new();

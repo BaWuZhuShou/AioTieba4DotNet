@@ -31,7 +31,7 @@ using GetHomepageApi = AioTieba4DotNet.Api.Profile.GetHomepage.GetHomepage;
 namespace AioTieba4DotNet.Protocols;
 
 internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumIdentityResolver forumIdentities)
-    : IUserProtocol
+    : IUserProtocol, IMessageUserQueries
 {
     public async Task<string> GetTbsAsync(CancellationToken cancellationToken = default)
     {

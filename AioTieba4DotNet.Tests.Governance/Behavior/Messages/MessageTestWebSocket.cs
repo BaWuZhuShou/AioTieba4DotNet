@@ -1,0 +1,57 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using AioTieba4DotNet.Contracts;
+using AioTieba4DotNet.Session;
+using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Transport;
+using AioTieba4DotNet.Transport.Http;
+using Google.Protobuf;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SessionAccount = AioTieba4DotNet.Session.Account;
+
+namespace AioTieba4DotNet.Tests.Governance.Behavior.Messages;
+
+internal sealed class MessageTestWebSocket : ITiebaWsCore
+{
+    private readonly Queue<(int Command, Func<byte[], IMessage> Respond)> _steps = new();
+
+    public SessionAccount? Account { get; private set; }
+
+    internal TiebaClientSession CreateSession(ForumLookupTestTransport transport)
+    {
+        var options = new TiebaOptions { Bduss = new string('b', 192) };
+        return new TiebaClientSession(options, new HttpCore(options, transport.CreateClient("messages")), this);
+    }
+
+    internal void Expect(int command, Func<byte[], IMessage> respond) => _steps.Enqueue((command, respond));
+
+    internal void AssertComplete() => Assert.IsEmpty(_steps);
+
+    public void SetAccount(SessionAccount newAccount) => Account = newAccount;
+
+    public Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        Assert.IsNotEmpty(_steps, "Unexpected WebSocket initialization.");
+        return Task.CompletedTask;
+    }
+
+    public Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true, CancellationToken cancellationToken = default)
+    {
+        var step = _steps.Dequeue();
+        Assert.AreEqual(step.Command, cmd);
+        return Task.FromResult(new WSRes
+        {
+            Payload = new WSRes.Types.Payload { Data = step.Respond(data).ToByteString() }
+        });
+    }
+
+    public Task SendAsync(WSReq req, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public IAsyncEnumerable<WSRes> ListenAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task CloseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
