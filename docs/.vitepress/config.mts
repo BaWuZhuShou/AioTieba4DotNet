@@ -18,6 +18,7 @@ export default defineConfig({
   lang: 'zh-CN',
   title: 'AioTieba4DotNet',
   description: '面向 .NET 10 和 .NET 11 的异步贴吧客户端文档。',
+  srcExclude: ['superpowers/plans/**'],
   ignoreDeadLinks: readmeDeadLinkAllowlist,
   markdown: {
     lineNumbers: true
