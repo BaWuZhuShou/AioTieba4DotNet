@@ -104,6 +104,8 @@ internal static class CoverageReport
                 throw new InvalidDataException($"Invalid method identity {method.Name}.");
         }
 
+        var displays = type.Elements("lines").Concat(type.Elements("methods").Elements("method").Elements("lines"))
+            .Elements("line").ToLookup(line => Count(line, "number"));
         var seen = new HashSet<long>();
         var omitted = new List<(long Number, bool Hit)>();
         foreach (var method in type.Elements("methods").Elements("method"))
@@ -120,14 +122,15 @@ internal static class CoverageReport
                 if (!seen.Add(number) || !entries.TryGetValue(number, out var entry) || entry != line ||
                     !jsonLines.TryGetProperty(number.ToString(CultureInfo.InvariantCulture), out var hits) ||
                     hits.GetInt64() != line.Hits || branches[number].LongCount() != line.Branches ||
-                    branches[number].LongCount(hit => hit) != line.HitBranches)
+                    branches[number].LongCount(branch => branch.Hit) != line.HitBranches)
                     throw new InvalidDataException($"Inconsistent coverage for {name}::{signature} at line {number}.");
+                VerifyConditions(displays[number], branches[number], name, signature, number);
             }
             if (jsonLines.EnumerateObject().Count() != lines.Count)
                 throw new InvalidDataException($"Unexpected JSON lines for {name}::{signature}.");
 
             foreach (var group in branches.Where(group => !lines.ContainsKey(group.Key)))
-                omitted.AddRange(group.Select(hit => (group.Key, hit)));
+                omitted.AddRange(group.Select(branch => (group.Key, branch.Hit)));
         }
         if (remaining.Count != 0 || seen.Count != entries.Count)
             throw new InvalidDataException($"Mismatched methods or class lines for {name}.");
@@ -142,10 +145,33 @@ internal static class CoverageReport
         }
     }
 
-    private static ILookup<long, bool> ReadBranches(JsonElement method, string signature)
+    private static void VerifyConditions(IEnumerable<XElement> displays, IEnumerable<(int Offset, bool Hit)> branches,
+        string name, string signature, long number)
+    {
+        // Coverlet truncates condition percentages to hundredths, e.g. 14/22 is 63.63%.
+        var expected = branches.GroupBy(branch => branch.Offset).ToDictionary(group => (long)group.Key,
+            group => decimal.Truncate(10000m * group.Count(branch => branch.Hit) / group.Count()) / 100m);
+        foreach (var display in displays)
+        {
+            var seen = new HashSet<long>();
+            foreach (var condition in display.Elements("conditions").Elements("condition"))
+            {
+                var offset = Count(condition, "number");
+                var coverage = (string?)condition.Attribute("coverage") ?? "";
+                if (!seen.Add(offset) || !expected.TryGetValue(offset, out var percentage) || !coverage.EndsWith('%') ||
+                    !decimal.TryParse(coverage.AsSpan(0, coverage.Length - 1), NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out var actual) || percentage != actual)
+                    throw new InvalidDataException($"Invalid condition for {name}::{signature} at line {number}, offset {offset}.");
+            }
+            if (seen.Count != expected.Count)
+                throw new InvalidDataException($"Missing conditions for {name}::{signature} at line {number}.");
+        }
+    }
+
+    private static ILookup<long, (int Offset, bool Hit)> ReadBranches(JsonElement method, string signature)
     {
         var paths = new HashSet<(long Number, int Offset, int Path)>();
-        var result = new List<(long Number, bool Hit)>();
+        var result = new List<(long Number, int Offset, bool Hit)>();
         foreach (var branch in method.GetProperty("Branches").EnumerateArray())
         {
             var number = branch.GetProperty("Line").GetInt64();
@@ -154,9 +180,9 @@ internal static class CoverageReport
             var hits = branch.GetProperty("Hits").GetInt64();
             if (offset < 0 || path < 0 || hits < 0 || !paths.Add((number, offset, path)))
                 throw new InvalidDataException($"Invalid or duplicate branch for {signature} at line {number}.");
-            result.Add((number, hits > 0));
+            result.Add((number, offset, hits > 0));
         }
-        return result.ToLookup(b => b.Number, b => b.Hit);
+        return result.ToLookup(b => b.Number, b => (b.Offset, b.Hit));
     }
 
     private static string SourceFile(string? file, string module)

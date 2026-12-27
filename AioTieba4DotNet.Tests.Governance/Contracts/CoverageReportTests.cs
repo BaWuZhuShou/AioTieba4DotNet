@@ -131,7 +131,7 @@ public sealed class CoverageReportTests
     }
 
     private const string PairedXml = """
-        <coverage lines-valid="3" lines-covered="3" branches-valid="4" branches-covered="3">
+        <coverage lines-valid="3" lines-covered="3" branches-valid="6" branches-covered="4">
           <sources><source>/src/</source></sources>
           <packages>
             <package name="AioTieba4DotNet"><classes>
@@ -147,10 +147,20 @@ public sealed class CoverageReportTests
               <class name="Program" filename="ProtoGenerator/Program.cs">
                 <methods>
                   <method name="Run" signature="()">
-                    <lines><line number="7" hits="3" branch="True" condition-coverage="100% (2/2)"/></lines>
+                    <lines><line number="7" hits="3" branch="True" condition-coverage="75% (3/4)">
+                      <conditions>
+                        <condition number="58" coverage="50%"/>
+                        <condition number="121" coverage="100%"/>
+                      </conditions>
+                    </line></lines>
                   </method>
                 </methods>
-                <lines><line number="7" hits="3" branch="True" condition-coverage="100% (2/2)"/></lines>
+                <lines><line number="7" hits="3" branch="True" condition-coverage="75% (3/4)">
+                  <conditions>
+                    <condition number="58" coverage="50%"/>
+                    <condition number="121" coverage="100%"/>
+                  </conditions>
+                </line></lines>
               </class>
             </classes></package>
           </packages>
@@ -167,7 +177,8 @@ public sealed class CoverageReportTests
           }}},
           "ProtoGenerator.dll": {"/src/ProtoGenerator/Program.cs": {"Program": {
             "System.Void Program::Run()": {"Lines":{"7":3},"Branches":[
-              {"Line":7,"Hits":1,"Offset":1,"Path":0},{"Line":7,"Hits":2,"Offset":1,"Path":1}
+              {"Line":7,"Hits":1,"Offset":58,"Path":0},{"Line":7,"Hits":0,"Offset":58,"Path":1},
+              {"Line":7,"Hits":2,"Offset":121,"Path":0},{"Line":7,"Hits":3,"Offset":121,"Path":1}
             ]}
           }}}
         }
@@ -179,7 +190,7 @@ public sealed class CoverageReportTests
         Reject(XElement.Parse(PairedXml));
         using var xml = Open(XElement.Parse(PairedXml));
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(PairedJson));
-        Assert.AreEqual((3L, 3L, 4L, 3L), CoverageReport.Read(xml, json));
+        Assert.AreEqual((3L, 3L, 6L, 4L), CoverageReport.Read(xml, json));
     }
 
     [TestMethod]
@@ -200,13 +211,48 @@ public sealed class CoverageReportTests
     }
 
     [TestMethod]
+    public void RejectsHitsSwappedBetweenOffsetsWithUnchangedLineTotals()
+    {
+        var swapped = PairedJson.Replace("\"Hits\":0,\"Offset\":58", "\"Hits\":2,\"Offset\":58", StringComparison.Ordinal)
+            .Replace("\"Hits\":2,\"Offset\":121", "\"Hits\":0,\"Offset\":121", StringComparison.Ordinal);
+        using var xml = Open(XElement.Parse(PairedXml));
+        using var json = new MemoryStream(Encoding.UTF8.GetBytes(swapped));
+        Assert.ThrowsExactly<InvalidDataException>(() => CoverageReport.Read(xml, json));
+    }
+
+    [TestMethod]
+    [DataRow("class", "coverage", "100%")]
+    [DataRow("method", "coverage", "100%")]
+    [DataRow("class", "number", "121")]
+    [DataRow("method", "number", "57")]
+    [DataRow("class", "number", null)]
+    [DataRow("method", "number", null)]
+    public void RejectsInconsistentOrMissingOffsetDetails(string level, string attribute, string? value)
+    {
+        var report = XElement.Parse(PairedXml);
+        var first = report.Descendants(level).Elements("lines").Elements("line")
+            .Elements("conditions").Elements("condition").First();
+        if (value is null)
+            first.Remove();
+        else
+            first.SetAttributeValue(attribute, value);
+
+        using var xml = Open(report);
+        using var json = new MemoryStream(Encoding.UTF8.GetBytes(PairedJson));
+        Assert.ThrowsExactly<InvalidDataException>(() => CoverageReport.Read(xml, json));
+    }
+
+    [TestMethod]
     public void RejectsCollectionWithNoHits()
     {
         var report = PairedXml.Replace("covered=\"3\"", "covered=\"0\"", StringComparison.Ordinal)
-            .Replace("100% (2/2)", "0% (0/2)", StringComparison.Ordinal);
+            .Replace("branches-covered=\"4\"", "branches-covered=\"0\"", StringComparison.Ordinal)
+            .Replace("75% (3/4)", "0% (0/4)", StringComparison.Ordinal);
         var xml = XElement.Parse(report);
         foreach (var line in xml.Descendants("line"))
             line.SetAttributeValue("hits", 0);
+        foreach (var condition in xml.Descendants("condition"))
+            condition.SetAttributeValue("coverage", "0%");
         using var input = Open(xml);
         var noHits = Regex.Replace(PairedJson, """("(?:Hits|5|6|7)":)\d+""", "${1}0");
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(noHits));
