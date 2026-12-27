@@ -76,8 +76,8 @@ npx skills add https://github.com/BaWuZhuShou/AioTieba4DotNet/tree/master/skills
   版 [aiotieba](https://github.com/lumina37/aiotieba)。
 - 修改 `.proto` 后，请运行 `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`，不要手改生成的 `.cs` 文件。
 - 文档站源码位于 `docs/`，本地构建使用 `pnpm --dir docs install` 和 `pnpm --dir docs run build`。
-- 测试 guidance 现在只以三项目拓扑为准：`AioTieba4DotNet.Tests.Platform` 负责共享运行时支撑，`AioTieba4DotNet.Tests.Online` 是唯一 discoverability-scanned scenario assembly，`AioTieba4DotNet.Tests.Governance` 负责 ordered suite、治理契约，以及 `safe` / `restricted` / `sequence-dry-run` wrapper。
-- 本地在线测试的运行方式见 [Governance 测试说明](AioTieba4DotNet.Tests.Governance/README.md)。
+- `AioTieba4DotNet.Tests.Platform` 提供共享测试环境，`AioTieba4DotNet.Tests.Online` 包含在线场景，`AioTieba4DotNet.Tests.Governance` 负责有序套件和离线契约测试。
+- 使用 `dotnet test` 的 `--filter` 选择在线套件。运行命令和预览方式见 [Governance 测试说明](https://github.com/BaWuZhuShou/AioTieba4DotNet/blob/master/AioTieba4DotNet.Tests.Governance/README.md)。
 
 ## 开源协议
 

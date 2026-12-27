@@ -47,13 +47,11 @@
 - 当前活动测试拓扑只由这三个项目组成：
   - `AioTieba4DotNet.Tests.Platform`: shared runtime support、环境模板、repo-path helper、执行基类与 support utility
   - `AioTieba4DotNet.Tests.Online`: 唯一 discoverability-scanned runnable scenario assembly，Safe/Restricted 场景位于 `Tiers/`
-  - `AioTieba4DotNet.Tests.Governance`: ordered suite host、topology/discoverability/docs/wrapper/environment/cleanup contract、retained offline contract test，以及 wrapper-owned `safe` / `restricted` / `sequence-dry-run`
+  - `AioTieba4DotNet.Tests.Governance` 负责有序套件、离线契约测试，以及项目结构、场景发现、覆盖矩阵、环境配置和清理检查。
 - 任何 legacy test directory 或 compatibility shell 都不能再被写成当前 topology truth。
-- 本地和 agent 环境统一通过 `scripts/test-lane.*` 指向 Governance 驱动的 ordered online suite reality，默认 `safe`，显式 `restricted`，可选 `sequence-dry-run` 只输出计划，不恢复旧 lane。
-- `Suite:SafeOrdered` 是默认可执行 truth，顺序固定为：
-  `ForumFoundation -> ForumExtensions -> ThreadRead -> UserSocial -> Messaging -> ThreadWrite`
-- `Suite:RestrictedOrdered` 只在显式选择时执行，顺序固定为：
-  `ModerationRestricted -> AdminRestricted`
+- 本地和 agent 环境使用 `dotnet test` 的 `--filter` 显式选择 [Governance 套件](../AioTieba4DotNet.Tests.Governance/README.md)。仅查看匹配的测试时加上 `--list-tests`。
+- 常规在线验证选择 `Suite:SafeOrdered`，依次执行 `ForumFoundation -> ForumExtensions -> ThreadRead -> UserSocial -> Messaging -> ThreadWrite`。
+- 受限验证需显式选择 `Suite:RestrictedOrdered` 并满足环境要求，依次执行 `ModerationRestricted -> AdminRestricted`。
 - `CompensationAudit` 是 suite-level synthetic reporting truth，不是可直接运行的 MSTest category filter，也不是公开 lane 名称。
 - 任何 README、guide 或示例如果公开宣传可直接使用的在线测试 `Api:*` 过滤面，必须以 `docs/related/public-api-coverage-matrix.md` 为准；deferred、已降级或仅保留在矩阵里的行，不能继续当成稳定首类 `Api:*` 入口对外声明。
 - 需要真实链路或 fixture gate 的测试应复用新的 online environment / contract 体系，而不是私自读取 secrets 或暗中回退到旧 lane 配置。

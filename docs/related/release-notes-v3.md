@@ -113,7 +113,7 @@ v3 的根客户端稳定为:
 v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治理模型。
 
 - GitHub Actions **不运行 `dotnet test`**
-- online ordered suite 验证通过本地或 agent 环境执行，默认走 `safe`，受限路径只在显式 `restricted` 选择下运行
+- 在本地或 agent 环境用 `dotnet test` 显式选择在线套件。只查看匹配的测试时，在命令末尾加上 `--list-tests`。
 - GitHub Actions release gate 在 pack / publish 之前检查 restore、build、codegen 和 packaging
 
 ## 发布前最小检查清单
@@ -123,8 +123,8 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 3. `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`
 4. `pnpm --dir docs install`
 5. `pnpm --dir docs run build`
-6. `pwsh ./scripts/test-lane.ps1 safe`
-7. 如任务涉及 restricted 场景，再执行 `pwsh ./scripts/test-lane.ps1 restricted`
+6. 常规在线验证运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "TestCategory=Suite:SafeOrdered" -p:CollectCoverage=false`
+7. 仅在需要受限验证且已配置专用测试环境时运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "TestCategory=Suite:RestrictedOrdered" -p:CollectCoverage=false`
 8. 完整检查 README 和 docs 导航链路
 
 ## 相关文档

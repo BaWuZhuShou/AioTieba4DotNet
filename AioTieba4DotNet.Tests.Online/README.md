@@ -11,7 +11,6 @@
 ## 它不负责什么
 
 - 它不提供共享环境模板或 execution base，那个归 `AioTieba4DotNet.Tests.Platform`
-- 它不是 ordered-suite host，那个归 `AioTieba4DotNet.Tests.Governance`
-- 它不拥有 wrapper 路由，`safe` / `restricted` / `sequence-dry-run` 由 Governance 持有
+- 有序套件由 [Governance](../AioTieba4DotNet.Tests.Governance/README.md) 执行。需要按阶段运行时，请筛选该项目的套件入口。
 
 按矩阵里的直接分类运行时，请以 `docs/related/public-api-coverage-matrix.md` 为 discoverability truth。

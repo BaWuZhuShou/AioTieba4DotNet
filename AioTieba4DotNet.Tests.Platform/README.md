@@ -15,6 +15,5 @@
 
 - 它不是 discoverability-scanned runnable scenario assembly
 - 它不是 ordered-suite host
-- 它不拥有 `safe` / `restricted` / `sequence-dry-run` wrapper
 
-活动场景请看 `../AioTieba4DotNet.Tests.Online/README.md`，治理与 wrapper 请看 `../AioTieba4DotNet.Tests.Governance/README.md`。
+在线场景见 [Online](../AioTieba4DotNet.Tests.Online/README.md)，有序套件与契约测试见 [Governance](../AioTieba4DotNet.Tests.Governance/README.md)。
