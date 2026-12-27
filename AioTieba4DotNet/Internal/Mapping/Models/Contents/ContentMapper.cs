@@ -1,724 +1,130 @@
 ﻿using AioTieba4DotNet.Models.Contents;
+using Google.Protobuf.Collections;
 
 namespace AioTieba4DotNet.Internal.Mapping;
 
 internal static class ContentMapper
 {
-    internal static Content FromTbData(ThreadInfo.Types.OriginThreadInfo threadInfo)
-
+    private enum PbSource
     {
-        var texts = new List<FragText>();
-
-        var emojis = new List<FragEmoji>();
-
-        var images = new List<FragImage>();
-
-        var ats = new List<FragAt>();
-
-        var links = new List<FragLink>();
-
-        var tiebaPluses = new List<FragTiebaPlus>();
-
-        var frags = new List<IFrag>();
-
-        FragVideo? video = null;
-
-        FragVoice? voice = null;
-
-        var typeHandlers = new Dictionary<uint[], Action<PbContent>>
-        {
-            {
-                [0, 4, 9, 18, 27, 44], content =>
-
-                {
-                    var text = FragTextMapper.FromTbData(content);
-
-                    texts.Add(text);
-
-                    frags.Add(text);
-                }
-            },
-            {
-                [1], content =>
-
-                {
-                    var link = FragLinkMapper.FromTbData(content);
-
-                    links.Add(link);
-
-                    frags.Add(link);
-                }
-            },
-            {
-                [2], content =>
-
-                {
-                    var at = FragAtMapper.FromTbData(content);
-
-                    ats.Add(at);
-
-                    frags.Add(at);
-                }
-            },
-            {
-                [11], content =>
-
-                {
-                    var emoji = FragEmojiMapper.FromTbData(content);
-
-                    emojis.Add(emoji);
-
-                    frags.Add(emoji);
-                }
-            },
-            {
-                [3, 20], content =>
-
-                {
-                    var image = FragImageMapper.FromTbData(content);
-
-                    images.Add(image);
-
-                    frags.Add(image);
-                }
-            },
-            {
-                [10], content =>
-
-                {
-                    voice = FragVoiceMapper.FromTbData(content);
-
-                    if (voice != null) frags.Add(voice);
-                }
-            },
-            {
-                [35, 36, 37], content =>
-
-                {
-                    var tiebaPlus = FragTiebaPlusMapper.FromTbData(content);
-
-                    tiebaPluses.Add(tiebaPlus);
-
-                    frags.Add(tiebaPlus);
-                }
-            }
-        };
-
-        foreach (var content in threadInfo.Content)
-
-        {
-            var type = content.Type;
-
-            // 处理字典中定义的类型
-
-            var handled = typeHandlers
-                .Where(kv => kv.Key.Contains(type))
-                .Select(kv =>
-
-                {
-                    kv.Value(content);
-
-                    return true;
-                })
-                .FirstOrDefault();
-
-
-            if (handled) continue;
-
-
-            switch (type)
-
-            {
-                case 10:
-
-                // video
-
-                case 5:
-
-                // outdated tiebaplus
-
-                case 34:
-
-                    // voice
-
-                    break;
-
-                default:
-
-                    Console.WriteLine($"Unknown fragment type. type: {type}");
-
-                    break;
-            }
-        }
-
-
-        if (threadInfo.VideoInfo != null)
-
-        {
-            video = FragVideoMapper.FromTbData(threadInfo.VideoInfo);
-
-            frags.Add(video);
-        }
-
-
-        if (threadInfo.VoiceInfo is { Count: > 0 })
-
-        {
-            voice = FragVoiceMapper.FromTbData(threadInfo.VoiceInfo[0]);
-
-            frags.Add(voice);
-        }
-
-
-        SetFragsIndex(frags);
-
-
-        return new Content
-        {
-            Texts = texts,
-            Emojis = emojis,
-            Images = images,
-            Ats = ats,
-            Links = links,
-            TiebaPluses = tiebaPluses,
-            Frags = frags,
-            Voice = voice,
-            Video = video
-        };
+        Thread,
+        SharedThread,
+        Post
     }
 
+    internal static Content FromTbData(ThreadInfo.Types.OriginThreadInfo threadInfo)
+    {
+        var collector = Collect(threadInfo.Content, PbSource.SharedThread);
+        AppendMedia(collector, threadInfo.VideoInfo, threadInfo.VoiceInfo);
+        return collector.Complete();
+    }
 
     internal static Content FromTbData(ThreadInfo? threadInfo)
-
     {
-        if (threadInfo == null)
+        if (threadInfo is null) return MissingContent();
 
-            return new Content
-            {
-                Texts = [],
-                Emojis = [],
-                Images = [],
-                Ats = [],
-                Links = [],
-                TiebaPluses = [],
-                Frags = [],
-                Voice = new FragVoice(),
-                Video = new FragVideo()
-            };
-
-
-        var texts = new List<FragText>();
-
-        var emojis = new List<FragEmoji>();
-
-        var images = new List<FragImage>();
-
-        var ats = new List<FragAt>();
-
-        var links = new List<FragLink>();
-
-        var tiebaPluses = new List<FragTiebaPlus>();
-
-        var frags = new List<IFrag>();
-
-        FragVideo? video = null;
-
-        FragVoice? voice = null;
-
-        var typeHandlers = new Dictionary<uint[], Action<PbContent>>
-        {
-            {
-                [0, 4, 9, 18, 27, 44], content =>
-
-                {
-                    var text = FragTextMapper.FromTbData(content);
-
-                    texts.Add(text);
-
-                    frags.Add(text);
-                }
-            },
-            {
-                [1], content =>
-
-                {
-                    var link = FragLinkMapper.FromTbData(content);
-
-                    links.Add(link);
-
-                    frags.Add(link);
-                }
-            },
-            {
-                [2], content =>
-
-                {
-                    var at = FragAtMapper.FromTbData(content);
-
-                    ats.Add(at);
-
-                    frags.Add(at);
-                }
-            },
-            {
-                [11], content =>
-
-                {
-                    var emoji = FragEmojiMapper.FromTbData(content);
-
-                    emojis.Add(emoji);
-
-                    frags.Add(emoji);
-                }
-            },
-            {
-                [3, 20], content =>
-
-                {
-                    var image = FragImageMapper.FromTbData(content);
-
-                    images.Add(image);
-
-                    frags.Add(image);
-                }
-            },
-            {
-                [35, 36, 37], content =>
-
-                {
-                    var tiebaPlus = FragTiebaPlusMapper.FromTbData(content);
-
-                    tiebaPluses.Add(tiebaPlus);
-
-                    frags.Add(tiebaPlus);
-                }
-            }
-        };
-
-        foreach (var content in threadInfo!.FirstPostContent)
-
-        {
-            var type = content.Type;
-
-            // 处理字典中定义的类型
-
-            var handled = typeHandlers
-                .Where(kv => kv.Key.Contains(type))
-                .Select(kv =>
-
-                {
-                    kv.Value(content);
-
-                    return true;
-                })
-                .FirstOrDefault();
-
-
-            if (handled) continue;
-
-            switch (type)
-
-            {
-                case 10:
-
-                // video
-
-                case 5:
-
-                // outdated tiebaplus
-
-                case 34:
-
-                    // voice
-
-                    break;
-
-                default:
-
-                {
-                    Console.WriteLine($"Unknown fragment type. type: {type}");
-
-                    break;
-                }
-            }
-        }
-
-
-        if (threadInfo.VideoInfo != null)
-
-        {
-            video = FragVideoMapper.FromTbData(threadInfo.VideoInfo);
-
-            frags.Add(video);
-        }
-
-
-        if (threadInfo.VoiceInfo is { Count: > 0 })
-
-        {
-            voice = FragVoiceMapper.FromTbData(threadInfo.VoiceInfo[0]);
-
-            frags.Add(voice);
-        }
-
-
-        SetFragsIndex(frags);
-
-
-        return new Content
-        {
-            Texts = texts,
-            Emojis = emojis,
-            Images = images,
-            Ats = ats,
-            Links = links,
-            TiebaPluses = tiebaPluses,
-            Frags = frags,
-            Voice = voice,
-            Video = video
-        };
+        var collector = Collect(threadInfo.FirstPostContent, PbSource.Thread);
+        AppendMedia(collector, threadInfo.VideoInfo, threadInfo.VoiceInfo);
+        return collector.Complete();
     }
-
 
     internal static Content FromTbData(PostInfoList.Types.PostInfoContent postInfoContent)
-
     {
-        var postContent = postInfoContent.PostContent;
-
-        var texts = new List<FragText>();
-
-        var emojis = new List<FragEmoji>();
-
-        var images = new List<FragImage>();
-
-        var ats = new List<FragAt>();
-
-        var links = new List<FragLink>();
-
-        var tiebaPluses = new List<FragTiebaPlus>();
-
-        var frags = new List<IFrag>();
-
-        FragVideo? video = null;
-
-        FragVoice? voice = null;
-
-        var typeHandlers = new Dictionary<uint[], Action<PostInfoList.Types.PostInfoContent.Types.Abstract>>
+        var collector = new ContentCollector();
+        foreach (var fragment in postInfoContent.PostContent)
         {
+            var type = (uint)fragment.Type;
+            switch (type)
             {
-                [0, 4, 9, 18, 27, 44], content =>
-
-                {
-                    var text = FragTextMapper.FromTbData(content);
-
-                    texts.Add(text);
-
-                    frags.Add(text);
-                }
-            },
-            {
-                [1], content =>
-
-                {
-                    var link = FragLinkMapper.FromTbData(content);
-
-                    links.Add(link);
-
-                    frags.Add(link);
-                }
-            },
-            {
-                [2, 11], content =>
-
-                {
-                    var emoji = new FragEmoji { Id = content.Text, Desc = "" };
-
-                    emojis.Add(emoji);
-
-                    frags.Add(emoji);
-                }
-            },
-            {
-                [10], content =>
-
-                {
-                    voice = new FragVoice
+                case 0 or 4 or 9 or 18 or 27 or 44:
+                    collector.Add(FragTextMapper.FromTbData(fragment));
+                    break;
+                case 1:
+                    collector.Add(FragLinkMapper.FromTbData(fragment));
+                    break;
+                case 2 or 11:
+                    collector.Add(new FragEmoji { Id = fragment.Text });
+                    break;
+                case 10:
+                    collector.Add(new FragVoice
                     {
-                        Md5 = content.VoiceMd5,
-                        Duration = (int)(double.TryParse(content.DuringTime, out var d) ? d / 1000 : 0)
-                    };
-
-                    frags.Add(voice);
-                }
+                        Md5 = fragment.VoiceMd5,
+                        Duration = (int)(double.TryParse(fragment.DuringTime, out var ms) ? ms / 1000 : 0)
+                    });
+                    break;
+                default:
+                    Console.WriteLine($"Unknown fragment type. type: {type}");
+                    break;
             }
-        };
-
-        foreach (var content in postContent)
-
-        {
-            var type = (uint)content!.Type;
-
-            // 处理字典中定义的类型
-
-            var handled = typeHandlers
-                .Where(kv => kv.Key.Contains(type))
-                .Select(kv =>
-
-                {
-                    kv.Value(content);
-
-                    return true;
-                })
-                .FirstOrDefault();
-
-
-            if (handled) continue;
-
-            Console.WriteLine($"Unknown fragment type. type: {type}");
         }
 
-
-        SetFragsIndex(frags);
-
-
-        return new Content
-        {
-            Texts = texts,
-            Emojis = emojis,
-            Images = images,
-            Ats = ats,
-            Links = links,
-            TiebaPluses = tiebaPluses,
-            Frags = frags,
-            Voice = voice,
-            Video = video
-        };
+        return collector.Complete();
     }
-
 
     internal static Content FromTbData(PostInfoList dataRes)
-
     {
-        var content = FromTbData(dataRes.FirstPostContent);
-
-
-        if (dataRes.Media is { Count: > 0 })
-
-            foreach (var image in dataRes.Media.Where(m => m.Type != 5).Select(FragImageMapper.FromTbData))
-
-            {
-                content.Images.Add(image);
-
-                content.Frags.Add(image);
-            }
-
-
-        if (dataRes.VideoInfo is { VideoWidth: > 0 })
-
+        // 完整记录的首帖使用楼层片段规则，随后才追加独立媒体。
+        var collector = Collect(dataRes.FirstPostContent, PbSource.Post);
+        foreach (var media in dataRes.Media)
         {
-            var video = FragVideoMapper.FromTbData(dataRes.VideoInfo);
-
-            content.Frags.Add(video);
-
-            content.Video = video;
+            if (media.Type != 5) collector.Add(FragImageMapper.FromTbData(media));
         }
 
-
-        if (dataRes.VoiceInfo is { Count: > 0 })
-
-        {
-            var voice = FragVoiceMapper.FromTbData(dataRes.VoiceInfo[0]);
-
-            content.Frags.Add(voice);
-
-            content.Voice = voice;
-        }
-
-
-        SetFragsIndex(content.Frags);
-
-
-        return content;
+        var video = dataRes.VideoInfo is { VideoWidth: > 0 } ? dataRes.VideoInfo : null;
+        AppendMedia(collector, video, dataRes.VoiceInfo);
+        return collector.Complete();
     }
 
+    internal static Content FromTbData(IEnumerable<PbContent>? contentProtos) =>
+        contentProtos is null ? MissingContent() : Collect(contentProtos, PbSource.Post).Complete();
 
-    internal static Content FromTbData(IEnumerable<PbContent>? contentProtos)
+    private static Content MissingContent() => new() { Voice = new FragVoice(), Video = new FragVideo() };
 
+    private static ContentCollector Collect(IEnumerable<PbContent> fragments, PbSource source)
     {
-        if (contentProtos == null)
-
-            return new Content
-            {
-                Texts = [],
-                Emojis = [],
-                Images = [],
-                Ats = [],
-                Links = [],
-                TiebaPluses = [],
-                Frags = [],
-                Voice = new FragVoice(),
-                Video = new FragVideo()
-            };
-
-
-        var texts = new List<FragText>();
-
-        var emojis = new List<FragEmoji>();
-
-        var images = new List<FragImage>();
-
-        var ats = new List<FragAt>();
-
-        var links = new List<FragLink>();
-
-        var tiebaPluses = new List<FragTiebaPlus>();
-
-        var frags = new List<IFrag>();
-
-        FragVideo? video = null;
-
-        FragVoice? voice = null;
-
-
-        foreach (var content in contentProtos)
-
+        var collector = new ContentCollector();
+        foreach (var fragment in fragments)
         {
-            var type = content.Type;
-
-            switch (type)
-
+            switch (fragment.Type)
             {
-                case 0:
-
-                case 4:
-
-                case 9:
-
-                case 18:
-
-                case 27:
-
-                case 44:
-
-                {
-                    var text = FragTextMapper.FromTbData(content);
-
-                    texts.Add(text);
-
-                    frags.Add(text);
-
+                case 0 or 4 or 9 or 18 or 27 or 44:
+                    collector.Add(FragTextMapper.FromTbData(fragment));
                     break;
-                }
-
-                case 2:
-
-                {
-                    var at = FragAtMapper.FromTbData(content);
-
-                    ats.Add(at);
-
-                    frags.Add(at);
-
-                    break;
-                }
-
-                case 11:
-
-                {
-                    var emoji = FragEmojiMapper.FromTbData(content);
-
-                    emojis.Add(emoji);
-
-                    frags.Add(emoji);
-
-                    break;
-                }
-
-                case 3:
-
-                case 20:
-
-                {
-                    var image = FragImageMapper.FromTbData(content);
-
-                    images.Add(image);
-
-                    frags.Add(image);
-
-                    break;
-                }
-
-                case 35:
-
-                case 36:
-
-                case 37:
-
-                {
-                    var tiebaPlus = FragTiebaPlusMapper.FromTbData(content);
-
-                    tiebaPluses.Add(tiebaPlus);
-
-                    frags.Add(tiebaPlus);
-
-                    break;
-                }
-
                 case 1:
-
-                {
-                    var link = FragLinkMapper.FromTbData(content);
-
-                    links.Add(link);
-
-                    frags.Add(link);
-
+                    collector.Add(FragLinkMapper.FromTbData(fragment));
                     break;
-                }
-
+                case 2:
+                    collector.Add(FragAtMapper.FromTbData(fragment));
+                    break;
+                case 11:
+                    collector.Add(FragEmojiMapper.FromTbData(fragment));
+                    break;
+                case 3 or 20:
+                    collector.Add(FragImageMapper.FromTbData(fragment));
+                    break;
+                case 35 or 36 or 37:
+                    collector.Add(FragTiebaPlusMapper.FromTbData(fragment));
+                    break;
                 case 10:
-
-                {
-                    voice = FragVoiceMapper.FromTbData(content);
-
-                    if (voice != null) frags.Add(voice);
-
+                    if (source != PbSource.Thread) collector.Add(FragVoiceMapper.FromTbData(fragment));
                     break;
-                }
-
                 case 5:
-
-                {
-                    video = FragVideoMapper.FromTbData(content);
-
-                    if (video != null) frags.Add(video);
-
+                    if (source == PbSource.Post) collector.Add(FragVideoMapper.FromTbData(fragment));
                     break;
-                }
+                case 34:
+                    break;
+                default:
+                    if (source != PbSource.Post) Console.WriteLine($"Unknown fragment type. type: {fragment.Type}");
+                    break;
             }
         }
 
-
-        SetFragsIndex(frags);
-
-
-        return new Content
-        {
-            Texts = texts,
-            Emojis = emojis,
-            Images = images,
-            Ats = ats,
-            Links = links,
-            TiebaPluses = tiebaPluses,
-            Frags = frags,
-            Voice = voice,
-            Video = video
-        };
+        return collector;
     }
 
-    private static void SetFragsIndex(List<IFrag> frags)
-
+    private static void AppendMedia(ContentCollector collector, VideoInfo? video, RepeatedField<Voice> voices)
     {
-        for (var i = 0; i < frags.Count; i++) frags[i].Index = i;
+        if (video is not null) collector.Add(FragVideoMapper.FromTbData(video));
+        if (voices.Count > 0) collector.Add(FragVoiceMapper.FromTbData(voices[0]));
     }
 }
