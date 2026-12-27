@@ -9,6 +9,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="coverlet.msbuild" PrivateAssets="all" />
         <EmbeddedResource Include="Contracts\Baselines\public-api.txt" />
     </ItemGroup>
 

@@ -40,8 +40,11 @@ public sealed class OnlineProjectLayoutContractTests
                 .Where(item => item.Attribute("Include")?.Value == packageReference).ToArray(), packageReference);
         }
 
-        Assert.IsTrue(targets.Descendants("Compile").Attributes("Include").Any());
-        Assert.IsTrue(targets.Descendants("Compile").Attributes("Remove").Any());
+        var testCompile = targets.Root!.Elements("ItemGroup")
+            .Where(group => group.Attribute("Condition")?.Value == "'$(IsOnlineTestProject)' == 'true'")
+            .Elements("Compile").ToArray();
+        Assert.Contains(OnlineTestProjectBaseline.SourceCompileInclude, testCompile.Attributes("Include").Select(a => a.Value));
+        Assert.Contains(OnlineTestProjectBaseline.SourceCompileRemove, testCompile.Attributes("Remove").Select(a => a.Value));
     }
 
     [TestMethod]
@@ -56,7 +59,8 @@ public sealed class OnlineProjectLayoutContractTests
                     snapshot.HasProperty(propertyName),
                     $"Project '{projectName}' should inherit '{propertyName}' from the repo-level online test baseline.");
 
-            Assert.IsEmpty(snapshot.PackageReferences, $"Project '{projectName}' should not repeat repo-level MSTest package references.");
+            string[] localPackages = projectName == OnlineTestProjectTopology.Governance ? ["coverlet.msbuild"] : [];
+            CollectionAssert.AreEquivalent(localPackages, snapshot.PackageReferences, projectName);
             Assert.IsEmpty(snapshot.CompileIncludes, $"Project '{projectName}' should inherit compile globs from Directory.Build.targets.");
             Assert.IsEmpty(snapshot.CompileRemovals, $"Project '{projectName}' should inherit compile removals from Directory.Build.targets.");
         }
@@ -78,9 +82,15 @@ public sealed class OnlineProjectLayoutContractTests
         Assert.IsTrue(isTest ? testFlag == "true" : testFlag is "" or "false", $"{projectName}: IsTestProject={testFlag}");
         Assert.AreEqual(filter, properties.GetProperty("VSTestTestCaseFilter").GetString(), projectName);
 
-        var packages = items.GetProperty("PackageReference").EnumerateArray();
-        CollectionAssert.AreEquivalent(
-            isTest ? OnlineTestProjectBaseline.CentralizedPackageReferences : new[] { "MSTest.TestFramework" },
+        var packages = items.GetProperty("PackageReference").EnumerateArray().ToArray();
+        string[] expected = isTest ? OnlineTestProjectBaseline.CentralizedPackageReferences : ["MSTest.TestFramework"];
+        if (projectName == OnlineTestProjectTopology.Governance)
+        {
+            expected = [.. expected, "coverlet.msbuild"];
+            var coverlet = packages.Single(item => item.GetProperty("Identity").GetString() == "coverlet.msbuild");
+            Assert.AreEqual("all", coverlet.GetProperty("PrivateAssets").GetString());
+        }
+        CollectionAssert.AreEquivalent(expected,
             packages.Select(static item => item.GetProperty("Identity").GetString()).ToArray(), $"{projectName}: PackageReference");
 
         CollectionAssert.AreEquivalent(OnlineTestProjectTopology.GetSourceFiles(projectName),

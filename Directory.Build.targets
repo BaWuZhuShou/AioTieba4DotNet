@@ -8,14 +8,13 @@
         <Compile Remove="bin\**\*.cs;obj\**\*.cs" />
     </ItemGroup>
 
-    <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
-        <CollectCoverage>true</CollectCoverage>
+    <PropertyGroup Condition="'$(IsOnlineGovernanceTestProject)' == 'true'">
+        <Include>[AioTieba4DotNet]*,[ProtoGenerator]*</Include>
         <Threshold>100</Threshold>
         <ThresholdType>line,branch</ThresholdType>
         <ThresholdStat>total</ThresholdStat>
         <IncludeTestAssembly>false</IncludeTestAssembly>
-        <ExcludeAssembliesWithoutSources>MissingAny</ExcludeAssembliesWithoutSources>
-        <ExcludeByFile>$(MSBuildThisFileDirectory)AioTieba4DotNet\**\Protobuf\**\*.cs,$(MSBuildThisFileDirectory)**\*.g.cs,$(MSBuildThisFileDirectory)**\*.g.i.cs,$(MSBuildThisFileDirectory)**\*.generated.cs,$(MSBuildThisFileDirectory)**\obj\**\*.cs</ExcludeByFile>
-        <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+        <ExcludeAssembliesWithoutSources>None</ExcludeAssembliesWithoutSources>
+        <ExcludeByFile>**/Protobuf/**/*.cs,**/protobuf/**/*.cs,**/obj/**/*.cs,**/*.g.cs,**/*.g.i.cs,**/*.generated.cs</ExcludeByFile>
     </PropertyGroup>
 </Project>
