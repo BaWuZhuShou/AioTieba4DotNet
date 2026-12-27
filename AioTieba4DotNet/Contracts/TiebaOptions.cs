@@ -41,6 +41,10 @@ public class TiebaOptions
         set => _timeout = new TimeoutConfig { RequestTimeout = _timeout.RequestTimeout, MaxReadRetryAttempts = value };
     }
 
+    /// <summary>
+    ///     获取或设置请求超时与重试配置。
+    /// </summary>
+    /// <value>与 <see cref="RequestTimeout" /> 和 <see cref="MaxReadRetryAttempts" /> 共用的配置。</value>
     public TimeoutConfig Timeout
     {
         get => _timeout;

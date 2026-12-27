@@ -9,6 +9,10 @@ namespace AioTieba4DotNet.Contracts;
 /// </summary>
 public interface IUserModule
 {
+    /// <summary>
+    ///     获取用户内容命令编号。
+    /// </summary>
+    /// <value>默认值为 <see cref="UserContent.Cmd" />。</value>
     int UserContentCmd => UserContent.Cmd;
 
     /// <summary>
@@ -108,10 +112,25 @@ public interface IUserModule
     /// <returns>当前用户信息 <see cref="UserInfo" /></returns>
     Task<UserInfo> GetSelfInfoAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     通过 App 的 <c>initNickname</c> 接口获取当前用户信息。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>该接口返回的当前用户信息。</returns>
     Task<UserInfo> GetSelfInfoInitNicknameAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     通过移动网页的 <c>newmoindex</c> 接口获取当前用户信息。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>该接口返回的当前用户信息。</returns>
     Task<UserInfo> GetSelfInfoMoIndexAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     使用当前账号登录，成功后以返回的 TBS 更新当前会话。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>包含用户信息和 TBS 的登录结果。</returns>
     Task<LoginResult> LoginAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

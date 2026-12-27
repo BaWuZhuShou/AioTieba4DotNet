@@ -17,6 +17,10 @@ public sealed class WsMsgGroup
     /// <value>A message group type.</value>
     public int GroupType { get; init; }
 
+    /// <summary>
+    ///     获取消息组类型的枚举值。
+    /// </summary>
+    /// <value>未定义的值映射为 <see cref="AioTieba4DotNet.Models.Messages.GroupType.Unknown" />。原始整数可从 <see cref="GroupType" /> 读取。</value>
     public GroupType GroupTypeValue => Enum.IsDefined(typeof(GroupType), GroupType)
         ? (GroupType)GroupType
         : Models.Messages.GroupType.Unknown;
