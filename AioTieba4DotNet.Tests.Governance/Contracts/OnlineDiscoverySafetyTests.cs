@@ -11,6 +11,18 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class OnlineDiscoverySafetyTests
 {
     [TestMethod]
+    public void ForumScenarioGroupsSeparateMutationFromMedia()
+    {
+        var rows = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests;
+        var media = rows.Single(row => row.TestMethod.Name == "GetImageBytesAsyncDedicatedForumImageProbeReturnsRawBytes");
+        var follow = rows.Single(row => row.TestMethod.Name == "FollowAsyncDedicatedForumNameUsesCompensationAudit");
+
+        Assert.AreEqual("ForumMediaScenarioTests", media.TestClass.Name);
+        Assert.AreEqual("ForumRelationScenarioTests", follow.TestClass.Name);
+        Assert.IsTrue(follow.Categories.Contains("Tier:Safe"));
+    }
+
+    [TestMethod]
     public void EveryOnlineTestClassRequiresTheExecutionGuard()
     {
         foreach (var project in OnlineTestProjectTopology.ScenarioProjectNames)
