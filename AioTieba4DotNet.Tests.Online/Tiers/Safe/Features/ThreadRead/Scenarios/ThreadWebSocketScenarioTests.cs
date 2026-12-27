@@ -5,60 +5,34 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
-using AioTieba4DotNet.Internal;
 using AioTieba4DotNet.Models;
 using AioTieba4DotNet.Models.Threads;
-using AioTieba4DotNet.Modules;
-using AioTieba4DotNet.Protocols;
-using AioTieba4DotNet.Session;
-using AioTieba4DotNet.Transport;
 using AioTieba4DotNet.Tests.Platform.Configuration;
 using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Tests.Platform.Execution;
 using JetBrains.Annotations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace AioTieba4DotNet.Tests.Governance.Contracts;
+namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.ThreadRead.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestContractCategories.Architecture)]
+[TestCategory(OnlineTestFeatureCategories.ThreadRead)]
 [TestCategory(OnlineTestTierCategories.Safe)]
 [TestSubject(typeof(TiebaClient))]
-public sealed class ThreadWebSocketOnlineContractTests
+public sealed class ThreadWebSocketScenarioTests : OnlineSafeExecutionTestBase
 {
     [TestMethod]
     [TestCategory(OnlineTestApiCategories.ThreadsGetThreadsAsync)]
     public Task GetThreadsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback()
     {
-        return OnlineExecutionGate.ExecuteSafeAsync(
-            OnlineTestEnvironment.LoadCurrent(),
-            "governance live websocket-only get_threads proof",
-            async scope =>
+        return ExecuteWebSocketReadAsync(
+            nameof(GetThreadsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback),
+            async (threads, fixture) =>
             {
-                var operationName = nameof(GetThreadsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback);
-                var fixture = RequireDedicatedForumFixture(scope, operationName);
-
-                using var handler = new BlockThreadReadHttpHandler();
-                using var httpClient = new HttpClient(handler, disposeHandler: true);
-                var options = new TiebaOptions
-                {
-                    Bduss = scope.Safe.Account.IsConfigured ? scope.Safe.Account.Bduss : null,
-                    Stoken = scope.Safe.Account.IsConfigured ? scope.Safe.Account.Stoken : null,
-                    TransportMode = TiebaTransportMode.WebSocketOnly
-                };
-
-                using var session = new TiebaClientSession(options, httpClient);
-                var dispatcher = new TiebaOperationDispatcher(session);
-                var identityResolver = new ForumIdentityResolver(dispatcher, new ForumInfoCache());
-                var forumProtocol = new ForumProtocol(dispatcher, identityResolver);
-                var threads = new ThreadModule(new ThreadProtocol(dispatcher, identityResolver, forumProtocol));
-
                 var result = await RunWebSocketThreadReadOrInconclusiveAsync(
                     () => threads.GetThreadsAsync(fixture.ForumSelector, 1, 10, ThreadSortType.Reply, false));
 
                 AssertThreadsShape(fixture, result);
-                Assert.AreEqual(0, handler.BlockedGetThreadsRequestCount,
-                    "Live websocket verification must not reach the HTTP get_threads endpoint.");
             });
     }
 
@@ -66,56 +40,71 @@ public sealed class ThreadWebSocketOnlineContractTests
     [TestCategory(OnlineTestApiCategories.ThreadsGetPostsAsync)]
     public Task GetPostsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback()
     {
-        return OnlineExecutionGate.ExecuteSafeAsync(
-            OnlineTestEnvironment.LoadCurrent(),
-            "governance live websocket-only get_posts proof",
-            async scope =>
-            {
-                var operationName = nameof(GetPostsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback);
-                var fixture = RequireDedicatedForumFixture(scope, operationName);
+        const string operationName = nameof(GetPostsAsyncWebSocketOnlyModeUsesLiveWebSocketWithoutHttpFallback);
+        return ExecuteWebSocketReadAsync(operationName, async (threads, fixture) =>
+        {
+            var threadListing = await RunWebSocketThreadReadOrInconclusiveAsync(
+                () => threads.GetThreadsAsync(fixture.ForumSelector, 1, 10, ThreadSortType.Reply, false));
 
-                using var handler = new BlockThreadReadHttpHandler();
-                using var httpClient = new HttpClient(handler, disposeHandler: true);
-                var options = new TiebaOptions
+            var targetThread = threadListing.Objs.FirstOrDefault();
+            if (targetThread == null)
+            {
+                Assert.Inconclusive(
+                    $"Skipping {operationName}: websocket-only thread discovery returned no visible threads for forum '{fixture.ForumSelector}'.");
+            }
+
+            Posts result;
+            try
+            {
+                result = await RunWebSocketThreadReadOrInconclusiveAsync(
+                    () => threads.GetPostsAsync(targetThread.Tid, 1, 10, PostSortType.Hot, false, false, 0, false));
+            }
+            catch (TieBaServerException exception) when (exception.Code == 4)
+            {
+                Assert.Inconclusive(
+                    $"Skipping {operationName}: the discovered thread fixture '{targetThread.Tid}' is no longer visible to websocket-only Threads.GetPostsAsync.");
+                throw;
+            }
+
+            AssertPostsShape(fixture, targetThread.Tid, result);
+        });
+    }
+
+    private Task ExecuteWebSocketReadAsync(string operationName, Func<IThreadModule, DedicatedForumFixture, Task> read)
+    {
+        return ExecuteSafeAsync(operationName, async scope =>
+        {
+            var fixture = RequireDedicatedForumFixture(scope, operationName);
+            var handler = new BlockThreadReadHttpHandler();
+            using var httpClient = new HttpClient(handler);
+            var factory = new TiebaClientFactory(new NamedHttpClientFactory(httpClient));
+            try
+            {
+                using var client = factory.CreateClient(new TiebaOptions
                 {
                     Bduss = scope.Safe.Account.IsConfigured ? scope.Safe.Account.Bduss : null,
                     Stoken = scope.Safe.Account.IsConfigured ? scope.Safe.Account.Stoken : null,
                     TransportMode = TiebaTransportMode.WebSocketOnly
-                };
-
-                using var session = new TiebaClientSession(options, httpClient);
-                var dispatcher = new TiebaOperationDispatcher(session);
-                var identityResolver = new ForumIdentityResolver(dispatcher, new ForumInfoCache());
-                var forumProtocol = new ForumProtocol(dispatcher, identityResolver);
-                var threads = new ThreadModule(new ThreadProtocol(dispatcher, identityResolver, forumProtocol));
-
-                var threadListing = await RunWebSocketThreadReadOrInconclusiveAsync(
-                    () => threads.GetThreadsAsync(fixture.ForumSelector, 1, 10, ThreadSortType.Reply, false));
-
-                var targetThread = threadListing.Objs.FirstOrDefault();
-                if (targetThread == null)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: websocket-only thread discovery returned no visible threads for forum '{fixture.ForumSelector}'.");
-                }
-
-                Posts result;
-                try
-                {
-                    result = await RunWebSocketThreadReadOrInconclusiveAsync(
-                        () => threads.GetPostsAsync(targetThread.Tid, 1, 10, PostSortType.Hot, false, false, 0, false));
-                }
-                catch (TieBaServerException exception) when (exception.Code == 4)
-                {
-                    Assert.Inconclusive(
-                        $"Skipping {operationName}: the discovered thread fixture '{targetThread.Tid}' is no longer visible to websocket-only Threads.GetPostsAsync.");
-                    throw;
-                }
-
-                AssertPostsShape(fixture, targetThread.Tid, result);
+                });
+                await read(client.Threads, fixture);
+            }
+            finally
+            {
+                Assert.AreEqual(0, handler.BlockedGetThreadsRequestCount,
+                    "Live websocket verification must not reach the HTTP get_threads endpoint.");
                 Assert.AreEqual(0, handler.BlockedGetPostsRequestCount,
                     "Live websocket verification must not reach the HTTP get_posts endpoint.");
-            });
+            }
+        });
+    }
+
+    private sealed class NamedHttpClientFactory(HttpClient httpClient) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name)
+        {
+            Assert.AreEqual("TiebaClient", name);
+            return httpClient;
+        }
     }
 
     private static async Task<T> RunWebSocketThreadReadOrInconclusiveAsync<T>(Func<Task<T>> action)

@@ -12,6 +12,8 @@ dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestC
 
 只有测试进程中的 `TIEBA_ONLINE_ENABLED` 精确等于 `1` 时才会读取在线配置。未设置、`true` 或带空白的 `1` 都会跳过用例。`--list-tests` 无须开启开关。以下 Bash 示例仅为单次命令设置开关。IDE 测试进程可能继承启动环境中的值，运行前请核对。
 
+[WebSocket 主题列表和帖子列表读取](Tiers/Safe/Features/ThreadRead/Scenarios/ThreadWebSocketScenarioTests.cs)属于 `Tier:Safe`，需要专用贴吧资源。
+
 命令行未指定筛选条件时，Online 项目默认选择 `Tier:Safe`。**常规场景包含真实写入**，请使用专用账号和测试资源，避免对同一账号同时启动多次测试。
 
 - 关注、屏蔽和黑名单用例要求目标起初不在对应列表中。已存在关系时跳过。检查用户关注列表、旧版黑名单和屏蔽贴吧列表时最多读取 5 页，无法确认完整列表时跳过。
