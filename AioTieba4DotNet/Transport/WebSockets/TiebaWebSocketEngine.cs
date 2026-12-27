@@ -420,10 +420,10 @@ internal sealed class TiebaWebSocketEngine(
             combinedFailure = CombineFailures(combinedFailure, closeException);
         }
 
-        var listenFailure = ObserveBackgroundTaskAsync(connection.ListenTask, connection.CancellationToken,
-            awaitListenTask);
-        var heartbeatFailure = ObserveBackgroundTaskAsync(connection.HeartbeatTask, connection.CancellationToken,
-            awaitHeartbeatTask);
+        var listenFailure = await ObserveBackgroundTaskAsync(connection.ListenTask, connection.CancellationToken,
+            awaitListenTask).ConfigureAwait(false);
+        var heartbeatFailure = await ObserveBackgroundTaskAsync(connection.HeartbeatTask, connection.CancellationToken,
+            awaitHeartbeatTask).ConfigureAwait(false);
         combinedFailure = CombineFailures(combinedFailure, listenFailure);
         combinedFailure = CombineFailures(combinedFailure, heartbeatFailure);
 
@@ -442,14 +442,14 @@ internal sealed class TiebaWebSocketEngine(
         if (combinedFailure != null && graceful) throw combinedFailure;
     }
 
-    private static Exception? ObserveBackgroundTaskAsync(Task? task, CancellationToken cancellationToken,
+    internal static async Task<Exception?> ObserveBackgroundTaskAsync(Task? task, CancellationToken cancellationToken,
         bool shouldAwait)
     {
         if (!shouldAwait || task == null) return null;
 
         try
         {
-            task.GetAwaiter().GetResult();
+            await task.ConfigureAwait(false);
             return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
