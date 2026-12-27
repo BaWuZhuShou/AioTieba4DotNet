@@ -190,7 +190,7 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        UserQueryValidation.ValidateUserId(userId);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<UserInfo>(
@@ -234,7 +234,7 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateRequiredText(nameof(fname), fname, "Forum name must not be blank.");
-        ValidatePageNumber(pn);
+        UserQueryValidation.ValidatePageNumber(pn);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<RankUsers>(
@@ -247,8 +247,8 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
     public async Task<Homepage> GetHomepageAsync(int userId, int pn, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidatePageNumber(pn);
+        UserQueryValidation.ValidateUserId(userId);
+        UserQueryValidation.ValidatePageNumber(pn);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<Homepage>(
@@ -330,18 +330,6 @@ internal sealed class UserProtocol(TiebaOperationDispatcher dispatcher, IForumId
                 (session, ct) => new GetUserThreads(session.HttpCore, session.WsCore).RequestWsAsync(userId, pn,
                     publicOnly, ct)),
             cancellationToken);
-    }
-
-    private static void ValidateUserId(long userId)
-    {
-        if (userId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(userId), userId, "User id must be positive.");
-    }
-
-    private static void ValidatePageNumber(int pn)
-    {
-        if (pn <= 0)
-            throw new ArgumentOutOfRangeException(nameof(pn), pn, "Page number must be positive.");
     }
 
     private static void ValidateForumId(ulong fid)

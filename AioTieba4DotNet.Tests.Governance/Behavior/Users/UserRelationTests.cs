@@ -238,6 +238,52 @@ public sealed class UserRelationTests
     }
 
     [TestMethod]
+    public async Task ProfileAndRelationQueriesPreserveArgumentOrderAndValues()
+    {
+        using var transport = new ForumLookupTestTransport();
+        using var client = transport.CreateTiebaClient();
+        var users = client.Users;
+        (Task Task, string Parameter, object Value)[] cases =
+        [
+            (users.GetUserInfoWebAsync(-2), "userId", -2L),
+            (users.GetHomepageAsync(-3, -4), "userId", -3L),
+            (users.GetHomepageAsync(1, -4), "pn", -4),
+            (users.GetRankUsersAsync("fixture", -5), "pn", -5),
+            (users.GetFollowsAsync(-6, -7), "userId", -6L),
+            (users.GetFansAsync(1, -7), "pn", -7)
+        ];
+
+        foreach (var (task, parameter, value) in cases)
+        {
+            var error = await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() => task);
+            Assert.AreEqual(parameter, error.ParamName);
+            Assert.AreEqual(value, error.ActualValue);
+        }
+        var blank = users.GetRankUsersAsync(" ", 0);
+        var nameError = await Assert.ThrowsExactlyAsync<ArgumentException>(() => blank);
+        Assert.AreEqual("fname", nameError.ParamName);
+        transport.AssertComplete();
+    }
+
+    [TestMethod]
+    public async Task HomepageAcceptsFirstPositiveIdAndPageBeforeDispatch()
+    {
+        var response = new ProfileResIdl { Error = new Error { Errorno = 403, Errmsg = "denied" } };
+        var http = new RecordingHttpCore(response.ToByteArray());
+        var options = new TiebaOptions { TransportMode = TiebaTransportMode.Http };
+        using var session = new TiebaClientSession(options, http, new SessionStateRecordingWsCore());
+
+        var pending = CreateUsers(session).GetHomepageAsync(1, 1);
+        var error = await Assert.ThrowsExactlyAsync<TieBaServerException>(() => pending);
+
+        Assert.AreEqual(403, error.Code);
+        Assert.AreEqual(1, http.SendAppProtoCount);
+        var request = ProfileReqIdl.Parser.ParseFrom(http.LastAppProtoData).Data;
+        Assert.AreEqual(1L, request.Uid);
+        Assert.AreEqual(1u, request.Pn);
+    }
+
+    [TestMethod]
     public async Task PreCancellationReturnsCanceledTasksBeforeValidationOrAuthentication()
     {
         using var transport = new ForumLookupTestTransport();
@@ -246,7 +292,8 @@ public sealed class UserRelationTests
         var token = new CancellationToken(canceled: true);
         Task[] tasks =
         [
-            users.FollowAsync("", token), users.UnfollowAsync("", token), users.RemoveFanAsync(0, token),
+            users.GetUserInfoWebAsync(0, token), users.GetHomepageAsync(0, 0, token),
+            users.GetRankUsersAsync(" ", 0, token), users.FollowAsync("", token), users.UnfollowAsync("", token), users.RemoveFanAsync(0, token),
             users.GetFollowsAsync(0, 0, token), users.GetFansAsync(0, 0, token), users.GetBlacklistAsync(token),
             users.GetBlacklistOldAsync(0, 0, token), users.SetBlacklistAsync(0, BlacklistType.All, token),
             users.AddBlacklistOldAsync(0, token), users.RemoveBlacklistOldAsync(0, token)

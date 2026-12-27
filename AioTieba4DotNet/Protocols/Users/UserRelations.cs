@@ -44,8 +44,8 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
     internal async Task<UserList> GetFollowsAsync(long userId, int pn, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidatePageNumber(pn);
+        UserQueryValidation.ValidateUserId(userId);
+        UserQueryValidation.ValidatePageNumber(pn);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<UserList>(
@@ -58,8 +58,8 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
     internal async Task<UserList> GetFansAsync(long userId, int pn, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
-        ValidatePageNumber(pn);
+        UserQueryValidation.ValidateUserId(userId);
+        UserQueryValidation.ValidatePageNumber(pn);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<UserList>(
@@ -85,7 +85,7 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidatePageNumber(pn);
+        UserQueryValidation.ValidatePageNumber(pn);
         ValidatePageSize(rn);
 
         return await dispatcher.ExecuteAsync(
@@ -101,7 +101,7 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        UserQueryValidation.ValidateUserId(userId);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -114,7 +114,7 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
     internal async Task<bool> AddBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        UserQueryValidation.ValidateUserId(userId);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -127,7 +127,7 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
     internal async Task<bool> RemoveBlacklistOldAsync(long userId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        UserQueryValidation.ValidateUserId(userId);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -140,7 +140,7 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
     internal async Task<bool> RemoveFanAsync(long userId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateUserId(userId);
+        UserQueryValidation.ValidateUserId(userId);
 
         return await dispatcher.ExecuteAsync(
             new TiebaOperationDescriptor<bool>(
@@ -148,18 +148,6 @@ internal sealed class UserRelations(TiebaOperationDispatcher dispatcher)
                 TiebaOperationCapabilities.HttpOnly(true, true),
                 (session, ct) => new RemoveFan(session.HttpCore).RequestAsync(userId, ct)),
             cancellationToken);
-    }
-
-    private static void ValidateUserId(long userId)
-    {
-        if (userId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(userId), userId, "User id must be positive.");
-    }
-
-    private static void ValidatePageNumber(int pn)
-    {
-        if (pn <= 0)
-            throw new ArgumentOutOfRangeException(nameof(pn), pn, "Page number must be positive.");
     }
 
     private static void ValidatePageSize(int rn)
