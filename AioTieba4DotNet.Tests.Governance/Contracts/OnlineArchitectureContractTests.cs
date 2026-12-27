@@ -13,6 +13,15 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class OnlineArchitectureContractTests
 {
     [TestMethod]
+    public void LibraryDoesNotReferenceTheGenerator()
+    {
+        var evaluation = ProjectFileSnapshot.Evaluate("AioTieba4DotNet", OnlineTestProjectTopology.Configuration);
+        var references = evaluation.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray()
+            .Select(item => Path.GetFullPath(item.GetProperty("FullPath").GetString()!)).ToArray();
+        Assert.DoesNotContain(RepositoryPaths.GetProjectFilePath("ProtoGenerator"), references);
+    }
+
+    [TestMethod]
     public void BuildDirectoriesAreWholeSegments()
     {
         Assert.IsTrue(RepositoryPaths.IsBuildArtifact("a/obj/X.cs"));

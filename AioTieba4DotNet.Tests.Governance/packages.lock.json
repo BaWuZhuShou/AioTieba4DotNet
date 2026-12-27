@@ -148,11 +148,24 @@
           "MSTest.TestFramework": "[4.5.3, )"
         }
       },
+      "protogenerator": {
+        "type": "Project",
+        "dependencies": {
+          "Google.Protobuf": "[3.37.1, )",
+          "Google.Protobuf.Tools": "[3.37.1, )"
+        }
+      },
       "Google.Protobuf": {
         "type": "CentralTransitive",
         "requested": "[3.37.1, )",
         "resolved": "3.37.1",
         "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Google.Protobuf.Tools": {
+        "type": "CentralTransitive",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "XpfV4xzUz4CsjNEHUoTVnOB5CF8N9NF1NApfi6CBBoNnm4l+vsrAqRYvmpb3j9aDEIu1/C5QW4ELe2flM98ucA=="
       },
       "Microsoft.Extensions.Caching.Memory": {
         "type": "CentralTransitive",

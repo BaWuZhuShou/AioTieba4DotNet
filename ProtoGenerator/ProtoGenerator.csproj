@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="AioTieba4DotNet.Tests.Governance" />
         <PackageReference Include="Google.Protobuf"/>
         <PackageReference Include="Google.Protobuf.Tools" GeneratePathProperty="true"/>
     </ItemGroup>

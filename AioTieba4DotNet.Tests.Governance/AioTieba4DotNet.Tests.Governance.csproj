@@ -5,6 +5,7 @@
                           ReferenceOutputAssembly="false" Private="false" />
         <ProjectReference Include="..\AioTieba4DotNet\AioTieba4DotNet.csproj" />
         <ProjectReference Include="..\AioTieba4DotNet.Tests.Platform\AioTieba4DotNet.Tests.Platform.csproj" />
+        <ProjectReference Include="..\ProtoGenerator\ProtoGenerator.csproj" />
     </ItemGroup>
 
     <ItemGroup>

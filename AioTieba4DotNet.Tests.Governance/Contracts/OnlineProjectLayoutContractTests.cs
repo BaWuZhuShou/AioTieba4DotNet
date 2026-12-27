@@ -107,6 +107,8 @@ public sealed class OnlineProjectLayoutContractTests
         string[] compileReferences = projectName == OnlineTestProjectTopology.Platform
             ? []
             : [RepositoryPaths.GetProjectFilePath("AioTieba4DotNet"), RepositoryPaths.GetProjectFilePath(OnlineTestProjectTopology.Platform)];
+        if (projectName == OnlineTestProjectTopology.Governance)
+            compileReferences = [.. compileReferences, RepositoryPaths.GetProjectFilePath("ProtoGenerator")];
         string[] buildOnlyReferences = projectName == OnlineTestProjectTopology.Governance
             ? [RepositoryPaths.GetProjectFilePath(OnlineTestProjectTopology.Online)]
             : [];
