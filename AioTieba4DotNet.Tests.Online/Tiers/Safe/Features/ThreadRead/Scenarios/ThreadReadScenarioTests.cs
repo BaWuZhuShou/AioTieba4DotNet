@@ -13,10 +13,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.ThreadRead.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.ThreadRead)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.ThreadRead)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ThreadReadScenarioTests : OnlineSafeExecutionTestBase
 {

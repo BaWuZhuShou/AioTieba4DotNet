@@ -16,10 +16,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.UserSocial.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.UserSocial)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.UserSocial)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
 {
@@ -389,7 +387,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
                     $"Expected the dedicated target user '{target.UserId}' to accept a temporary current-blacklist mutation.");
 
                 var blacklistArtifact = scope.Compensation.RecordMutatedArtifact(
-                    OnlineTestStageCategories.UserSocial,
+                    OnlineTestFeatureCategories.UserSocial,
                     "user-blacklist",
                     target.UserId.ToString(CultureInfo.InvariantCulture),
                     $"temporary current-blacklist mutation for dedicated target user '{target.UserId}'");
@@ -768,7 +766,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var blacklistOldArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.UserSocial,
+            OnlineTestFeatureCategories.UserSocial,
             "user-blacklist-old",
             userId.ToString(CultureInfo.InvariantCulture),
             description);
@@ -786,7 +784,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var followedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.UserSocial,
+            OnlineTestFeatureCategories.UserSocial,
             "user-follow",
             target.UserId.ToString(CultureInfo.InvariantCulture),
             description);
@@ -804,7 +802,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var followedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.UserSocial,
+            OnlineTestFeatureCategories.UserSocial,
             "user-follow",
             target.UserId.ToString(CultureInfo.InvariantCulture),
             description);
@@ -822,7 +820,7 @@ public sealed class UserSocialScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var blacklistOldArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.UserSocial,
+            OnlineTestFeatureCategories.UserSocial,
             "user-blacklist-old",
             userId.ToString(CultureInfo.InvariantCulture),
             description);

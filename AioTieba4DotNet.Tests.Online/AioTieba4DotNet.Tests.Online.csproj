@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <VSTestTestCaseFilter Condition="'$(VSTestTestCaseFilter)' == ''">TestCategory=Tier:Safe</VSTestTestCaseFilter>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\AioTieba4DotNet\AioTieba4DotNet.csproj" />
         <ProjectReference Include="..\AioTieba4DotNet.Tests.Platform\AioTieba4DotNet.Tests.Platform.csproj" />

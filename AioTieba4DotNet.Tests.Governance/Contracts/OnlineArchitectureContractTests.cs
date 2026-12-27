@@ -108,19 +108,6 @@ public sealed class OnlineArchitectureContractTests
         CollectionAssert.AreEqual(
             new[]
             {
-                OnlineTestStageCategories.ForumFoundation,
-                OnlineTestStageCategories.ForumExtensions,
-                OnlineTestStageCategories.ThreadRead,
-                OnlineTestStageCategories.UserSocial,
-                OnlineTestStageCategories.Messaging,
-                OnlineTestStageCategories.ThreadWrite,
-                OnlineTestStageCategories.ModerationRestricted,
-                OnlineTestStageCategories.AdminRestricted
-            },
-            OnlineTestStageCategories.All);
-        CollectionAssert.AreEqual(
-            new[]
-            {
                 OnlineTestCapabilityCategories.Authenticated,
                 OnlineTestCapabilityCategories.Messaging,
                 OnlineTestCapabilityCategories.Moderation,
@@ -206,79 +193,4 @@ public sealed class OnlineArchitectureContractTests
                 $"First-class Api:* category '{category}' must resolve to at least one discoverable runnable test in the Online scenario project.");
         }
     }
-
-    [TestMethod]
-    [TestCategory(OnlineTestTierCategories.Safe)]
-    public void DefaultExecutionRemainsSafeOnly()
-    {
-        CollectionAssert.AreEqual(new[] { OnlineTestTierCategories.Safe }, OnlineSuiteExecutionContract.DefaultTierCategories);
-        CollectionAssert.AreEqual(new[] { OnlineTestSuiteCategories.SafeOrdered }, OnlineSuiteExecutionContract.DefaultSuiteCategories);
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                OnlineTestStageCategories.ForumFoundation,
-                OnlineTestStageCategories.ForumExtensions,
-                OnlineTestStageCategories.ThreadRead,
-                OnlineTestStageCategories.UserSocial,
-                OnlineTestStageCategories.Messaging,
-                OnlineTestStageCategories.ThreadWrite
-            },
-            OnlineSuiteExecutionContract.SafeOrderedStageCategories);
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                OnlineTestFeatureCategories.ForumFoundation,
-                OnlineTestFeatureCategories.ForumExtensions,
-                OnlineTestFeatureCategories.ThreadRead,
-                OnlineTestFeatureCategories.UserSocial,
-                OnlineTestFeatureCategories.Messaging,
-                OnlineTestFeatureCategories.ThreadWrite
-            },
-            OnlineSuiteExecutionContract.FeatureMatrix
-                .Where(static entry => entry.TierCategory == OnlineTestTierCategories.Safe)
-                .Select(static entry => entry.FeatureCategory)
-                .ToArray());
-
-        Assert.DoesNotContain(OnlineTestTierCategories.Restricted, OnlineSuiteExecutionContract.DefaultTierCategories);
-        Assert.DoesNotContain(
-            OnlineTestSuiteCategories.RestrictedOrdered,
-            OnlineSuiteExecutionContract.DefaultSuiteCategories);
-    }
-
-    [TestMethod]
-    [TestCategory(OnlineTestTierCategories.Restricted)]
-    public void RestrictedExecutionRemainsExplicitOptIn()
-    {
-        var restrictedEntries = OnlineSuiteExecutionContract.FeatureMatrix
-            .Where(static entry => entry.TierCategory == OnlineTestTierCategories.Restricted)
-            .ToArray();
-
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                OnlineTestTierCategories.Restricted,
-                OnlineTestSuiteCategories.RestrictedOrdered
-            },
-            OnlineSuiteExecutionContract.RestrictedOptInCategories);
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                OnlineTestStageCategories.ModerationRestricted,
-                OnlineTestStageCategories.AdminRestricted
-            },
-            OnlineSuiteExecutionContract.RestrictedOrderedStageCategories);
-
-        Assert.HasCount(2, restrictedEntries);
-        Assert.IsTrue(
-            restrictedEntries.All(static entry => entry.CapabilityCategory is not null),
-            "Restricted feature entries must remain explicit opt-in cases with a declared capability.");
-        Assert.DoesNotContain(OnlineTestTierCategories.Restricted, OnlineSuiteExecutionContract.DefaultTierCategories);
-        Assert.DoesNotContain(
-            OnlineTestStageCategories.ModerationRestricted,
-            OnlineSuiteExecutionContract.SafeOrderedStageCategories);
-        Assert.DoesNotContain(
-            OnlineTestStageCategories.AdminRestricted,
-            OnlineSuiteExecutionContract.SafeOrderedStageCategories);
-    }
-
 }

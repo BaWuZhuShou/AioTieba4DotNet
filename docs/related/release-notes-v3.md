@@ -113,7 +113,8 @@ v3 的根客户端稳定为:
 v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治理模型。
 
 - GitHub Actions **不运行 `dotnet test`**
-- 在本地或 agent 环境用 `dotnet test` 显式选择在线套件。只查看匹配的测试时，在命令末尾加上 `--list-tests`。
+- 本地在线测试只在 `net11.0` 下运行，避免重复写入。MSTest 串行执行各用例，每个用例独立清理。一个用例失败后，其他满足前提的用例继续执行。
+- Online 项目在命令行未指定筛选条件时默认运行 `Tier:Safe`，其中包含真实写入。只查看匹配的测试时，在命令末尾加上 `--list-tests`。
 - GitHub Actions release gate 在 pack / publish 之前检查 restore、build、codegen 和 packaging
 
 ## 发布前最小检查清单
@@ -123,9 +124,10 @@ v3 发布线继续采用 **build/codegen/packaging only** 的 GitHub Actions 治
 3. `dotnet run --project ProtoGenerator/ProtoGenerator.csproj`
 4. `pnpm --dir docs install`
 5. `pnpm --dir docs run build`
-6. 常规在线验证运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "TestCategory=Suite:SafeOrdered" -p:CollectCoverage=false`
-7. 仅在需要受限验证且已配置专用测试环境时运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "TestCategory=Suite:RestrictedOrdered" -p:CollectCoverage=false`
-8. 完整检查 README 和 docs 导航链路
+6. 离线验证需排除两条真实 WebSocket 测试，运行 `dotnet test AioTieba4DotNet.Tests.Governance --configuration Release --filter "FullyQualifiedName~.Contracts.&FullyQualifiedName!~ThreadWebSocketOnlineContractTests"`
+7. 常规在线验证运行 `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Safe"`
+8. 仅在需要受限验证、已开启 `restricted.optIn` 且已配置专用账号、权限和资源时运行 `dotnet test AioTieba4DotNet.Tests.Online --configuration Release --filter "TestCategory=Tier:Restricted"`
+9. 完整检查 README 和 docs 导航链路
 
 ## 相关文档
 

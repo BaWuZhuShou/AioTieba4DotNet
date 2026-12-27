@@ -22,12 +22,12 @@ public sealed class OnlineCleanupContractTests
         probe.ExecuteSafe("cleanup contract success probe", scope =>
         {
             var createdArtifact = scope.Compensation.RecordCreatedArtifact(
-                OnlineTestStageCategories.ThreadWrite,
+                OnlineTestFeatureCategories.ThreadWrite,
                 "thread",
                 1001L,
                 "temporary owned thread for compensation contract coverage");
             var mutatedArtifact = scope.Compensation.RecordMutatedArtifact(
-                OnlineTestStageCategories.UserSocial,
+                OnlineTestFeatureCategories.UserSocial,
                 "forum-follow",
                 "forum:csharp",
                 "temporary follow relation for compensation contract coverage");
@@ -56,7 +56,7 @@ public sealed class OnlineCleanupContractTests
 
         var audit = probe.PublishedAudit;
         Assert.IsNotNull(audit);
-        Assert.AreEqual(OnlineSuiteExecutionContract.CompensationAudit, audit.AuditCategory);
+        Assert.AreEqual(OnlineExecutionContracts.CompensationAudit, audit.AuditCategory);
         Assert.IsTrue(audit.Succeeded, "Successful compensation work should produce a passing CompensationAudit.");
         Assert.HasCount(2, audit.RecordedArtifacts);
         Assert.HasCount(2, audit.CompensationResults);
@@ -67,7 +67,7 @@ public sealed class OnlineCleanupContractTests
             "All registered compensation actions should be reported as succeeded.");
 
         var auditDisplay = string.Join(Environment.NewLine, audit.ToDisplayLines());
-        Assert.Contains(OnlineSuiteExecutionContract.CompensationAudit, auditDisplay);
+        Assert.Contains(OnlineExecutionContracts.CompensationAudit, auditDisplay);
         Assert.Contains("unreconciled: none", auditDisplay);
     }
 
@@ -79,7 +79,7 @@ public sealed class OnlineCleanupContractTests
         firstProbe.ExecuteSafe("first compensation scope probe", scope =>
         {
             var createdArtifact = scope.Compensation.RecordCreatedArtifact(
-                OnlineTestStageCategories.ThreadWrite,
+                OnlineTestFeatureCategories.ThreadWrite,
                 "thread",
                 2002L,
                 "first per-test compensation artifact");
@@ -105,7 +105,7 @@ public sealed class OnlineCleanupContractTests
         Assert.HasCount(0, secondAudit.RecordedArtifacts);
         Assert.HasCount(0, secondAudit.CompensationResults);
         Assert.IsEmpty(secondAudit.UnreconciledArtifacts);
-        Assert.AreEqual(OnlineSuiteExecutionContract.CompensationAudit, secondAudit.AuditCategory);
+        Assert.AreEqual(OnlineExecutionContracts.CompensationAudit, secondAudit.AuditCategory);
     }
 
     private sealed class CompensationAuditProbe : OnlineSafeExecutionTestBase

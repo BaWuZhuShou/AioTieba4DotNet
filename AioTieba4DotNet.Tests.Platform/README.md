@@ -1,19 +1,8 @@
 # AioTieba4DotNet.Tests.Platform
 
-这个项目承载活动测试拓扑里的 shared runtime support。它负责环境模板、repo-path helper、执行基类，以及场景和治理都会复用的 support utility。
+本项目是面向 `net11.0` 的共享测试库，提供环境配置加载、执行基类、仓库路径查找和测试资源清理。
 
-## 它负责什么
+- [常规模板](online-test.safe.template.json)和[受限模板](online-test.restricted.template.json)只展示配置结构。请保持凭据和线上资源字段为空，受限操作默认关闭。
+- 每个在线用例负责登记自己的写入和恢复操作。用例结束时，执行基类清理资源并输出 `CompensationAudit`。清理失败或仍有未处理的资源时，该用例失败。
 
-- online 测试运行时支撑
-- fail-closed 环境模板与加载约定
-- 仓库路径与执行辅助
-- 共享基类和 support primitive
-
-在线测试运行模板 `online-test.safe.template.json` 和 `online-test.restricted.template.json` 必须保持空白并 fail-closed，不在仓库里填入真实凭据或线上资产。
-
-## 它不负责什么
-
-- 它不是 discoverability-scanned runnable scenario assembly
-- 它不是 ordered-suite host
-
-在线场景见 [Online](../AioTieba4DotNet.Tests.Online/README.md)，有序套件与契约测试见 [Governance](../AioTieba4DotNet.Tests.Governance/README.md)。
+在线场景见 [Online](../AioTieba4DotNet.Tests.Online/README.md)，离线契约测试见 [Governance](../AioTieba4DotNet.Tests.Governance/README.md)。

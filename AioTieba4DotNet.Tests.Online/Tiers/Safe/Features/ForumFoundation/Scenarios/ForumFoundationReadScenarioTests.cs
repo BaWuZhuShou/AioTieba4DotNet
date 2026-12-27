@@ -13,10 +13,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.ForumFoundation.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.ForumFoundation)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.ForumFoundation)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ForumFoundationReadScenarioTests : OnlineSafeExecutionTestBase
 {

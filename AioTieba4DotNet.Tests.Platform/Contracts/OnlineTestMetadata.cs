@@ -32,19 +32,6 @@ public static class OnlineTestContractCategories
 }
 
 [ExcludeFromCodeCoverage]
-public static class OnlineTestSuiteCategories
-{
-    public const string SafeOrdered = "Suite:SafeOrdered";
-    public const string RestrictedOrdered = "Suite:RestrictedOrdered";
-
-    public static readonly string[] All =
-    [
-        SafeOrdered,
-        RestrictedOrdered
-    ];
-}
-
-[ExcludeFromCodeCoverage]
 public static class OnlineTestFeatureCategories
 {
     public const string ForumFoundation = "Feature:ForumFoundation";
@@ -108,31 +95,6 @@ public static class OnlineTestParityCategories
         Messages,
         ClientLifecycle,
         Admins
-    ];
-}
-
-[ExcludeFromCodeCoverage]
-public static class OnlineTestStageCategories
-{
-    public const string ForumFoundation = "Stage:01-ForumFoundation";
-    public const string ForumExtensions = "Stage:02-ForumExtensions";
-    public const string ThreadRead = "Stage:03-ThreadRead";
-    public const string UserSocial = "Stage:04-UserSocial";
-    public const string Messaging = "Stage:05-Messaging";
-    public const string ThreadWrite = "Stage:06-ThreadWrite";
-    public const string ModerationRestricted = "Stage:07-ModerationRestricted";
-    public const string AdminRestricted = "Stage:08-AdminRestricted";
-
-    public static readonly string[] All =
-    [
-        ForumFoundation,
-        ForumExtensions,
-        ThreadRead,
-        UserSocial,
-        Messaging,
-        ThreadWrite,
-        ModerationRestricted,
-        AdminRestricted
     ];
 }
 

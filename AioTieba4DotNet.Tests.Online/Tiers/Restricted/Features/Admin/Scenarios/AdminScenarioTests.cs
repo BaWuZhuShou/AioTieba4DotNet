@@ -15,10 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Restricted.Features.Admin.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.RestrictedOrdered)]
 [TestCategory(OnlineTestFeatureCategories.Admin)]
 [TestCategory(OnlineTestTierCategories.Restricted)]
-[TestCategory(OnlineTestStageCategories.AdminRestricted)]
 [TestCategory(OnlineTestCapabilityCategories.Admin)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class AdminScenarioTests : OnlineRestrictedExecutionTestBase
@@ -373,7 +371,7 @@ public sealed class AdminScenarioTests : OnlineRestrictedExecutionTestBase
         string description)
     {
         var blockedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.AdminRestricted,
+            OnlineTestFeatureCategories.Admin,
             "block",
             context.UserId,
             description);
@@ -393,7 +391,7 @@ public sealed class AdminScenarioTests : OnlineRestrictedExecutionTestBase
         Assert.HasCount(1, audit.CompensationResults);
         Assert.IsEmpty(audit.UnreconciledArtifacts);
         Assert.AreEqual(expectedOutcome, audit.CompensationResults[0].CompensationOutcome);
-        Assert.AreEqual(OnlineTestStageCategories.AdminRestricted, audit.CompensationResults[0].StageCategory);
+        Assert.AreEqual(OnlineTestFeatureCategories.Admin, audit.CompensationResults[0].FeatureCategory);
 
         var auditDisplay = string.Join(global::System.Environment.NewLine, audit.ToDisplayLines());
         Assert.Contains(auditMarker, auditDisplay);

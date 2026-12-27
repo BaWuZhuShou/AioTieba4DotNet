@@ -23,7 +23,7 @@ public enum OnlineCompensationActionStatus
 
 public sealed record OnlineCompensationArtifact(
     string ArtifactKey,
-    string StageCategory,
+    string FeatureCategory,
     string ArtifactType,
     string ArtifactId,
     OnlineCompensationArtifactRelation Relation,
@@ -31,14 +31,14 @@ public sealed record OnlineCompensationArtifact(
 
 public sealed record OnlineCompensationArtifactRegistration(
     string ArtifactKey,
-    string StageCategory,
+    string FeatureCategory,
     string ArtifactType,
     string ArtifactId,
     OnlineCompensationArtifactRelation Relation,
     string Description);
 
 public sealed record OnlineCompensationActionResult(
-    string StageCategory,
+    string FeatureCategory,
     string Description,
     string CompensationOutcome,
     string? ArtifactKey,
@@ -70,7 +70,7 @@ public sealed record OnlineCompensationAudit(
         }
 
         lines.AddRange(RecordedArtifacts.Select(static artifact =>
-            $"  artifact[{artifact.Relation}]: stage={artifact.StageCategory}, type={artifact.ArtifactType}, id={artifact.ArtifactId}, description={artifact.Description}"));
+            $"  artifact[{artifact.Relation}]: feature={artifact.FeatureCategory}, type={artifact.ArtifactType}, id={artifact.ArtifactId}, description={artifact.Description}"));
         lines.AddRange(CompensationResults.Select(static result =>
         {
             var artifactSuffix = string.IsNullOrWhiteSpace(result.ArtifactKey)
@@ -81,7 +81,7 @@ public sealed record OnlineCompensationAudit(
                 : $" :: {result.ErrorMessage}";
 
             return
-                $"  compensation[{result.Status}]: stage={result.StageCategory}, description={result.Description}, outcome={result.CompensationOutcome}{artifactSuffix}{errorSuffix}";
+                $"  compensation[{result.Status}]: feature={result.FeatureCategory}, description={result.Description}, outcome={result.CompensationOutcome}{artifactSuffix}{errorSuffix}";
         }));
 
         if (UnreconciledArtifacts.Count == 0)
@@ -91,7 +91,7 @@ public sealed record OnlineCompensationAudit(
         }
 
         lines.AddRange(UnreconciledArtifacts.Select(static artifact =>
-            $"  unreconciled: stage={artifact.StageCategory}, type={artifact.ArtifactType}, id={artifact.ArtifactId}, relation={artifact.Relation}, description={artifact.Description}"));
+            $"  unreconciled: feature={artifact.FeatureCategory}, type={artifact.ArtifactType}, id={artifact.ArtifactId}, relation={artifact.Relation}, description={artifact.Description}"));
         return lines;
     }
 
@@ -137,72 +137,72 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
     private OnlineCompensationAudit? _lastAudit;
 
     public OnlineCompensationArtifactRegistration RecordCreatedArtifact(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         long artifactId,
         string description)
     {
-        return RecordCreatedArtifact(stageCategory, artifactType,
+        return RecordCreatedArtifact(featureCategory, artifactType,
             artifactId.ToString(CultureInfo.InvariantCulture), description);
     }
 
     public OnlineCompensationArtifactRegistration RecordCreatedArtifact(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         string artifactId,
         string description)
     {
-        return RecordArtifact(stageCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.Created,
+        return RecordArtifact(featureCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.Created,
             description);
     }
 
     public OnlineCompensationArtifactRegistration RecordMutatedArtifact(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         long artifactId,
         string description)
     {
-        return RecordMutatedArtifact(stageCategory, artifactType,
+        return RecordMutatedArtifact(featureCategory, artifactType,
             artifactId.ToString(CultureInfo.InvariantCulture), description);
     }
 
     public OnlineCompensationArtifactRegistration RecordMutatedArtifact(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         string artifactId,
         string description)
     {
-        return RecordArtifact(stageCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.Mutated,
+        return RecordArtifact(featureCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.Mutated,
             description);
     }
 
     public OnlineCompensationArtifactRegistration RecordOwnedFixture(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         long artifactId,
         string description)
     {
-        return RecordOwnedFixture(stageCategory, artifactType,
+        return RecordOwnedFixture(featureCategory, artifactType,
             artifactId.ToString(CultureInfo.InvariantCulture), description);
     }
 
     public OnlineCompensationArtifactRegistration RecordOwnedFixture(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         string artifactId,
         string description)
     {
-        return RecordArtifact(stageCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.OwnedFixture,
+        return RecordArtifact(featureCategory, artifactType, artifactId, OnlineCompensationArtifactRelation.OwnedFixture,
             description);
     }
 
     public void Register(
-        string stageCategory,
+        string featureCategory,
         string description,
         string compensationOutcome,
         Func<CancellationToken, ValueTask> compensationAction)
     {
-        RegisterCore(null, stageCategory, description, compensationOutcome, compensationAction);
+        RegisterCore(null, featureCategory, description, compensationOutcome, compensationAction);
     }
 
     public void Register(
@@ -213,7 +213,7 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(artifact);
 
-        RegisterCore(artifact.ArtifactKey, artifact.StageCategory, description, compensationOutcome,
+        RegisterCore(artifact.ArtifactKey, artifact.FeatureCategory, description, compensationOutcome,
             compensationAction);
     }
 
@@ -239,7 +239,7 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
             {
                 await action.CompensationAction(cancellationToken);
                 compensationResults.Add(new OnlineCompensationActionResult(
-                    action.StageCategory,
+                    action.FeatureCategory,
                     action.Description,
                     action.CompensationOutcome,
                     action.ArtifactKey,
@@ -249,7 +249,7 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
             catch (Exception exception)
             {
                 compensationResults.Add(new OnlineCompensationActionResult(
-                    action.StageCategory,
+                    action.FeatureCategory,
                     action.Description,
                     action.CompensationOutcome,
                     action.ArtifactKey,
@@ -257,7 +257,7 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
                     exception.Message));
 
                 failures.Add(new InvalidOperationException(
-                    $"Compensation '{action.Description}' for stage '{action.StageCategory}' failed.",
+                    $"Compensation '{action.Description}' for feature '{action.FeatureCategory}' failed.",
                     exception));
             }
         }
@@ -288,28 +288,28 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
     }
 
     private OnlineCompensationArtifactRegistration RecordArtifact(
-        string stageCategory,
+        string featureCategory,
         string artifactType,
         string artifactId,
         OnlineCompensationArtifactRelation relation,
         string description)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stageCategory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(featureCategory);
         ArgumentException.ThrowIfNullOrWhiteSpace(artifactType);
         ArgumentException.ThrowIfNullOrWhiteSpace(artifactId);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
 
-        var artifactKey = CreateArtifactKey(stageCategory, artifactType, artifactId);
+        var artifactKey = CreateArtifactKey(featureCategory, artifactType, artifactId);
         var registration = new OnlineCompensationArtifactRegistration(
             artifactKey,
-            stageCategory,
+            featureCategory,
             artifactType,
             artifactId,
             relation,
             description);
         _recordedArtifacts.Add(new OnlineCompensationArtifact(
             registration.ArtifactKey,
-            registration.StageCategory,
+            registration.FeatureCategory,
             registration.ArtifactType,
             registration.ArtifactId,
             registration.Relation,
@@ -320,33 +320,33 @@ public sealed class OnlineTestCompensationScope : IAsyncDisposable
 
     private void RegisterCore(
         string? artifactKey,
-        string stageCategory,
+        string featureCategory,
         string description,
         string compensationOutcome,
         Func<CancellationToken, ValueTask> compensationAction)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stageCategory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(featureCategory);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         ArgumentException.ThrowIfNullOrWhiteSpace(compensationOutcome);
         ArgumentNullException.ThrowIfNull(compensationAction);
 
         _registeredCompensations.Push(new RegisteredCompensationAction(
             artifactKey,
-            stageCategory,
+            featureCategory,
             description,
             compensationOutcome,
             compensationAction));
     }
 
-    private string CreateArtifactKey(string stageCategory, string artifactType, string artifactId)
+    private string CreateArtifactKey(string featureCategory, string artifactType, string artifactId)
     {
         var sequence = Interlocked.Increment(ref _artifactSequence);
-        return string.Create(CultureInfo.InvariantCulture, $"{stageCategory}|{artifactType}|{artifactId}|{sequence}");
+        return string.Create(CultureInfo.InvariantCulture, $"{featureCategory}|{artifactType}|{artifactId}|{sequence}");
     }
 
     private sealed record RegisteredCompensationAction(
         string? ArtifactKey,
-        string StageCategory,
+        string FeatureCategory,
         string Description,
         string CompensationOutcome,
         Func<CancellationToken, ValueTask> CompensationAction);

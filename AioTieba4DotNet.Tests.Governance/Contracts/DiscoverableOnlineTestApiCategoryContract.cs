@@ -46,16 +46,12 @@ public static class DiscoverableOnlineTestApiCategoryContract
                              .Where(IsDiscoverableTestMethod))
                 {
                     var categories = ToDistinctArray(
-                        classCategories
-                            .Concat(GetTestCategories(testMethod.GetCustomAttributes(inherit: false)))
-                            .Where(OnlineTestApiCategories.IsWellFormedFirstClassCategory));
-                    if (categories.Length == 0)
-                        continue;
+                        classCategories.Concat(GetTestCategories(testMethod.GetCustomAttributes(inherit: false))));
 
                     discoverableTests.Add(new DiscoverableOnlineTestApiCategoryUsage(
                         projectName,
-                        testClass.FullName ?? testClass.Name,
-                        testMethod.Name,
+                        testClass,
+                        testMethod,
                         categories));
                 }
             }
@@ -66,24 +62,21 @@ public static class DiscoverableOnlineTestApiCategoryContract
 
     private static string[] BuildDiscoverableFirstClassApiCategories()
     {
-        return ToDistinctArray(DiscoverableTests.SelectMany(static test => test.Categories));
+        return ToDistinctArray(DiscoverableTests.SelectMany(static test => test.Categories)
+            .Where(OnlineTestApiCategories.IsWellFormedFirstClassCategory));
     }
 
     private static string ResolveScenarioAssemblyPath(string projectName)
     {
         var projectDirectory = RepositoryPaths.GetProjectDirectory(projectName);
-        var candidatePaths = new[]
-        {
-            Path.Combine(projectDirectory, "bin", "Release", TargetFramework, $"{projectName}.dll"),
-            Path.Combine(projectDirectory, "bin", "Debug", TargetFramework, $"{projectName}.dll")
-        };
-
-        var assemblyPath = candidatePaths.FirstOrDefault(File.Exists);
-        if (assemblyPath is not null)
+        var configuration = typeof(DiscoverableOnlineTestApiCategoryContract).Assembly
+            .GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        var assemblyPath = Path.Combine(projectDirectory, "bin", configuration, TargetFramework, $"{projectName}.dll");
+        if (File.Exists(assemblyPath))
             return assemblyPath;
 
         throw new FileNotFoundException(
-            $"Expected a built scenario test assembly for '{projectName}' at one of: {string.Join(", ", candidatePaths)}. Build the solution before running the discoverable Api:* guardrail.");
+            $"Build the solution in {configuration} before checking the online test assembly.", assemblyPath);
     }
 
     private static Type[] GetLoadableTypes(Assembly assembly)
@@ -143,9 +136,9 @@ public static class DiscoverableOnlineTestApiCategoryContract
 [ExcludeFromCodeCoverage]
 public readonly record struct DiscoverableOnlineTestApiCategoryUsage(
     string ProjectName,
-    string TestClassName,
-    string TestMethodName,
+    Type TestClass,
+    MethodInfo TestMethod,
     string[] Categories)
 {
-    public string DisplayName => $"{ProjectName}:{TestClassName}.{TestMethodName}";
+    public string DisplayName => $"{ProjectName}:{TestClass.FullName}.{TestMethod.Name}";
 }

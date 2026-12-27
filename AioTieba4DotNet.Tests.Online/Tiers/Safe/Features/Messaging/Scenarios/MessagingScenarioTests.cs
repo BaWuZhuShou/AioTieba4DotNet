@@ -15,10 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.Messaging.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.Messaging)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.Messaging)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
 {
@@ -155,7 +153,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
                 Assert.IsPositive(sentMessageId);
 
                 var sentArtifact = scope.Compensation.RecordCreatedArtifact(
-                    OnlineTestStageCategories.Messaging,
+                    OnlineTestFeatureCategories.Messaging,
                     "private-message",
                     sentMessageId,
                     $"safe private message '{messageMarker}' to dedicated recipient '{recipient}' via portrait-or-username overload");
@@ -194,7 +192,7 @@ public sealed class MessagingScenarioTests : OnlineSafeExecutionTestBase
                 Assert.IsPositive(sentMessageId);
 
                 var sentArtifact = scope.Compensation.RecordCreatedArtifact(
-                    OnlineTestStageCategories.Messaging,
+                    OnlineTestFeatureCategories.Messaging,
                     "private-message",
                     sentMessageId,
                     $"safe private message '{messageMarker}' to dedicated recipient user id '{recipientUserId}' via numeric user-id overload");

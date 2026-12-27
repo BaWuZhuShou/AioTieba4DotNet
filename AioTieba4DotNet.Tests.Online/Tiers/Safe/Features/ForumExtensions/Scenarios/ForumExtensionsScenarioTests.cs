@@ -19,10 +19,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.ForumExtensions.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.ForumExtensions)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.ForumExtensions)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
 {
@@ -1036,7 +1034,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var dislikedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ForumExtensions,
+            OnlineTestFeatureCategories.ForumExtensions,
             "forum-dislike",
             GetForumArtifactId(fixture, forumName),
             description);
@@ -1055,7 +1053,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var dislikedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ForumExtensions,
+            OnlineTestFeatureCategories.ForumExtensions,
             "forum-dislike",
             GetForumArtifactId(fixture, forumId.ToString(CultureInfo.InvariantCulture)),
             description);
@@ -1074,7 +1072,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var followedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ForumExtensions,
+            OnlineTestFeatureCategories.ForumExtensions,
             "forum-follow",
             GetForumArtifactId(fixture, forumName),
             description);
@@ -1093,7 +1091,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var followedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ForumExtensions,
+            OnlineTestFeatureCategories.ForumExtensions,
             "forum-follow",
             GetForumArtifactId(fixture, forumId.ToString(CultureInfo.InvariantCulture)),
             description);
@@ -1112,7 +1110,7 @@ public sealed class ForumExtensionsScenarioTests : OnlineSafeExecutionTestBase
         string description)
     {
         var dislikedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ForumExtensions,
+            OnlineTestFeatureCategories.ForumExtensions,
             "forum-dislike",
             GetForumArtifactId(fixture, forumId.ToString(CultureInfo.InvariantCulture)),
             description);

@@ -45,15 +45,13 @@
 - 生成输出属于狭义排除项，不应被写成 coverage 目标，也不该被当成手写产品代码来维护。
 
 ## 6. 测试分层与执行规则
-- 当前活动测试拓扑只由这三个项目组成：
-  - `AioTieba4DotNet.Tests.Platform`: shared runtime support、环境模板、repo-path helper、执行基类与 support utility
-  - `AioTieba4DotNet.Tests.Online`: 唯一 discoverability-scanned runnable scenario assembly，Safe/Restricted 场景位于 `Tiers/`
-  - `AioTieba4DotNet.Tests.Governance` 负责有序套件、离线契约测试，以及项目结构、场景发现、覆盖矩阵、环境配置和清理检查。
-- 任何 legacy test directory 或 compatibility shell 都不能再被写成当前 topology truth。
-- 本地和 agent 环境使用 `dotnet test` 的 `--filter` 显式选择 [Governance 套件](../AioTieba4DotNet.Tests.Governance/README.md)。仅查看匹配的测试时加上 `--list-tests`。
-- 常规在线验证选择 `Suite:SafeOrdered`，依次执行 `ForumFoundation -> ForumExtensions -> ThreadRead -> UserSocial -> Messaging -> ThreadWrite`。
-- 受限验证需显式选择 `Suite:RestrictedOrdered` 并满足环境要求，依次执行 `ModerationRestricted -> AdminRestricted`。
-- `CompensationAudit` 是 suite-level synthetic reporting truth，不是可直接运行的 MSTest category filter，也不是公开 lane 名称。
+- 三个测试项目只使用 `net11.0`，避免库的多目标构建导致重复执行线上写入。
+  - [Platform](../AioTieba4DotNet.Tests.Platform/README.md) 提供共享环境、执行基类、仓库路径和清理支持。
+  - [Online](../AioTieba4DotNet.Tests.Online/README.md) 在 `Tiers/` 下承载常规和受限场景。MSTest 串行执行，每个用例独立准备和清理，不能依赖其他用例的执行顺序或结果。某个用例失败后，其他满足前提的用例继续执行。
+  - [Governance](../AioTieba4DotNet.Tests.Governance/README.md) 检查项目结构、场景发现、覆盖矩阵、配置、清理和公开 API 等契约。只做离线验证时，排除 `ThreadWebSocketOnlineContractTests` 中的两条真实 WebSocket 测试。
+- 直接对 Online 项目运行 `dotnet test`。命令行未提供筛选条件时默认选择 `Tier:Safe`，其中包含真实写入。受限场景需显式选择 `Tier:Restricted`，开启 `restricted.optIn` 并配置专用账号、权限和资源。
+- 只查看匹配的测试时加上 `--list-tests`。按接口筛选时，将 `Api:*` 与对应的 `Tier:*` 条件用 `&` 组合。
+- 每个用例通过 `CompensationAudit` 记录清理结果。清理失败或遗留未处理资源时，该用例失败。
 - 任何 README、guide 或示例如果公开宣传可直接使用的在线测试 `Api:*` 过滤面，必须以 `docs/related/public-api-coverage-matrix.md` 为准；deferred、已降级或仅保留在矩阵里的行，不能继续当成稳定首类 `Api:*` 入口对外声明。
 - 需要真实链路或 fixture gate 的测试应复用新的 online environment / contract 体系，而不是私自读取 secrets 或暗中回退到旧 lane 配置。
 - 测试必须断言可观察结果；`Console.WriteLine`、调试输出或仅验证“不抛异常”都不能替代行为断言，除非任务明确只要求 smoke / probe 级证据。

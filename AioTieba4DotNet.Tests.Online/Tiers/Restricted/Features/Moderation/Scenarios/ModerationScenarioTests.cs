@@ -18,10 +18,8 @@ using ThreadModel = AioTieba4DotNet.Models.Threads.Thread;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Restricted.Features.Moderation.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.RestrictedOrdered)]
 [TestCategory(OnlineTestFeatureCategories.Moderation)]
 [TestCategory(OnlineTestTierCategories.Restricted)]
-[TestCategory(OnlineTestStageCategories.ModerationRestricted)]
 [TestCategory(OnlineTestCapabilityCategories.Moderation)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
@@ -595,7 +593,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         string description)
     {
         var deletedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ModerationRestricted,
+            OnlineTestFeatureCategories.Moderation,
             artifactType,
             $"{context.ThreadId}:{context.ReplyId}",
             description);
@@ -616,7 +614,7 @@ public sealed class ModerationScenarioTests : OnlineRestrictedExecutionTestBase
         Func<TiebaClient, ModerationContext, CancellationToken, ValueTask> compensation)
     {
         var artifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ModerationRestricted,
+            OnlineTestFeatureCategories.Moderation,
             artifactType,
             context.ThreadId.ToString(),
             description);

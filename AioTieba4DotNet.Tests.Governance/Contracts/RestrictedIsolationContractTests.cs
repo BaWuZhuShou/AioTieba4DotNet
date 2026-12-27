@@ -1,6 +1,8 @@
 #nullable enable
+using System;
 using System.Linq;
 using AioTieba4DotNet.Tests.Platform.Contracts;
+using AioTieba4DotNet.Tests.Platform.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -10,38 +12,55 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 public sealed class RestrictedIsolationContractTests
 {
     [TestMethod]
-    public void DefaultSafeSelectionExcludesRestrictedTierAndSuiteCategories()
+    public void OnlineScenariosRunSeriallyWithoutTestDependencies()
     {
-        CollectionAssert.AreEqual(new[] { OnlineTestTierCategories.Safe }, OnlineSuiteExecutionContract.DefaultTierCategories);
-        CollectionAssert.AreEqual(new[] { OnlineTestSuiteCategories.SafeOrdered }, OnlineSuiteExecutionContract.DefaultSuiteCategories);
+        var tests = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests;
+        Assert.IsNotEmpty(tests);
 
-        Assert.DoesNotContain(OnlineTestTierCategories.Restricted, OnlineSuiteExecutionContract.DefaultTierCategories);
-        Assert.DoesNotContain(OnlineTestSuiteCategories.RestrictedOrdered, OnlineSuiteExecutionContract.DefaultSuiteCategories);
+        foreach (var assembly in tests.Select(test => test.TestClass.Assembly).Distinct())
+            Assert.IsTrue(assembly.IsDefined(typeof(DoNotParallelizeAttribute), inherit: false), assembly.FullName);
+
+        foreach (var test in tests)
+        {
+            Assert.IsFalse(test.TestClass.IsDefined(typeof(DependsOnAttribute), inherit: true), test.DisplayName);
+            Assert.IsFalse(test.TestMethod.IsDefined(typeof(DependsOnAttribute), inherit: true), test.DisplayName);
+        }
     }
 
     [TestMethod]
-    public void DefaultSafeSelectionExcludesRestrictedFeaturesAndStagesFromTheRunnableBaseline()
+    public void EachOnlineScenarioUsesItsFeaturesTierAndExecutionGate()
     {
-        var defaultFeatures = OnlineSuiteExecutionContract.FeatureMatrix
-            .Where(static entry => entry.TierCategory == OnlineTestTierCategories.Safe)
-            .Select(static entry => entry.FeatureCategory)
-            .ToArray();
+        var tests = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests;
+        var features = tests.SelectMany(test => test.Categories)
+            .Where(category => category.StartsWith("Feature:", StringComparison.Ordinal)).Distinct().ToArray();
+        CollectionAssert.AreEquivalent(OnlineTestFeatureCategories.All, features);
 
-        CollectionAssert.AreEqual(
-            new[]
+        foreach (var test in tests)
+        {
+            var categories = test.Categories;
+            var feature = categories.Where(category => category.StartsWith("Feature:", StringComparison.Ordinal)).ToArray();
+            Assert.HasCount(1, feature, test.DisplayName);
+            var capability = feature[0] switch
             {
-                OnlineTestFeatureCategories.ForumFoundation,
-                OnlineTestFeatureCategories.ForumExtensions,
-                OnlineTestFeatureCategories.ThreadRead,
-                OnlineTestFeatureCategories.UserSocial,
-                OnlineTestFeatureCategories.Messaging,
-                OnlineTestFeatureCategories.ThreadWrite
-            },
-            defaultFeatures);
+                OnlineTestFeatureCategories.Moderation => OnlineTestCapabilityCategories.Moderation,
+                OnlineTestFeatureCategories.Admin => OnlineTestCapabilityCategories.Admin,
+                _ => null
+            };
 
-        Assert.DoesNotContain(OnlineTestFeatureCategories.Moderation, defaultFeatures);
-        Assert.DoesNotContain(OnlineTestFeatureCategories.Admin, defaultFeatures);
-        Assert.DoesNotContain(OnlineTestStageCategories.ModerationRestricted, OnlineSuiteExecutionContract.SafeOrderedStageCategories);
-        Assert.DoesNotContain(OnlineTestStageCategories.AdminRestricted, OnlineSuiteExecutionContract.SafeOrderedStageCategories);
+            var expectedTier = capability is null ? OnlineTestTierCategories.Safe : OnlineTestTierCategories.Restricted;
+            var tiers = categories.Where(category => category.StartsWith("Tier:", StringComparison.Ordinal)).ToArray();
+            CollectionAssert.AreEqual(new[] { expectedTier }, tiers, test.DisplayName);
+            if (capability is null)
+            {
+                Assert.IsTrue(test.TestClass.IsSubclassOf(typeof(OnlineSafeExecutionTestBase)), test.DisplayName);
+                Assert.DoesNotContain(OnlineTestCapabilityCategories.Admin, categories, test.DisplayName);
+                Assert.DoesNotContain(OnlineTestCapabilityCategories.Moderation, categories, test.DisplayName);
+            }
+            else
+            {
+                Assert.IsTrue(test.TestClass.IsSubclassOf(typeof(OnlineRestrictedExecutionTestBase)), test.DisplayName);
+                Assert.Contains(capability, categories, test.DisplayName);
+            }
+        }
     }
 }

@@ -84,8 +84,8 @@ AioTieba4DotNet/
 ## TESTING LINKS
 
 - Shared runtime support, environment templates, repo-path helpers, execution bases, and support utilities live in `../AioTieba4DotNet.Tests.Platform/`.
-- The only discoverability-scanned runnable scenario assembly lives in `../AioTieba4DotNet.Tests.Online/`, with Safe and Restricted tiers under `Tiers/`.
-- [Governance](../AioTieba4DotNet.Tests.Governance/README.md) hosts the ordered MSTest suites, topology and environment checks, and offline contract tests.
+- [Online](../AioTieba4DotNet.Tests.Online/README.md) runs independent MSTest scenarios serially. Select `Tier:Safe` or `Tier:Restricted` and add an `Api:*` filter when targeting a specific API.
+- [Governance](../AioTieba4DotNet.Tests.Governance/README.md) checks topology, environment, cleanup, and public API contracts. Use its offline filter to exclude the two live WebSocket tests.
 
 ## NOTES
 

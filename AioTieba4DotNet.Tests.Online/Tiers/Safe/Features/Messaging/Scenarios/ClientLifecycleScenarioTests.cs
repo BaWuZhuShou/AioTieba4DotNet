@@ -10,10 +10,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.Messaging.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.Messaging)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.Messaging)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ClientLifecycleScenarioTests : OnlineSafeExecutionTestBase
 {

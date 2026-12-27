@@ -19,7 +19,7 @@ public sealed class OnlineCleanupFailureContractTests
         probe.ExecuteSafe("cleanup failure contract probe", scope =>
         {
             var createdArtifact = scope.Compensation.RecordCreatedArtifact(
-                OnlineTestStageCategories.ThreadWrite,
+                OnlineTestFeatureCategories.ThreadWrite,
                 "thread",
                 4040L,
                 "unreconciled contract thread artifact");
@@ -62,7 +62,7 @@ public sealed class OnlineCleanupFailureContractTests
         probe.ExecuteSafe("thread-write cleanup failure contract probe", scope =>
         {
             var disposableReplyArtifact = scope.Compensation.RecordCreatedArtifact(
-                OnlineTestStageCategories.ThreadWrite,
+                OnlineTestFeatureCategories.ThreadWrite,
                 "post",
                 6060L,
                 "thread-write unreconciled disposable reply asset");
@@ -85,10 +85,11 @@ public sealed class OnlineCleanupFailureContractTests
         Assert.HasCount(1, audit.CompensationResults);
         Assert.HasCount(1, audit.UnreconciledArtifacts);
         Assert.AreEqual(OnlineCompensationActionStatus.Failed, audit.CompensationResults[0].Status);
-        Assert.AreEqual(OnlineTestStageCategories.ThreadWrite, audit.CompensationResults[0].StageCategory);
+        Assert.AreEqual(OnlineTestFeatureCategories.ThreadWrite, audit.CompensationResults[0].FeatureCategory);
 
         var auditDisplay = string.Join(Environment.NewLine, audit.ToDisplayLines());
         Assert.Contains("compensation[Failed]", auditDisplay);
+        Assert.Contains($"feature={OnlineTestFeatureCategories.ThreadWrite}", auditDisplay);
         Assert.Contains("thread-write unreconciled disposable reply asset", auditDisplay);
         Assert.Contains("detected 1 unreconciled artifact(s)", exception.Message);
     }

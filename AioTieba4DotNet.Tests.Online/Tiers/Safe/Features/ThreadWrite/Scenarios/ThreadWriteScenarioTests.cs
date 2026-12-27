@@ -15,10 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AioTieba4DotNet.Tests.Online.Tiers.Safe.Features.ThreadWrite.Scenarios;
 
 [TestClass]
-[TestCategory(OnlineTestSuiteCategories.SafeOrdered)]
 [TestCategory(OnlineTestFeatureCategories.ThreadWrite)]
 [TestCategory(OnlineTestTierCategories.Safe)]
-[TestCategory(OnlineTestStageCategories.ThreadWrite)]
 [TestSubject(typeof(TiebaClient))]
 public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
 {
@@ -282,7 +280,7 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
         string descriptionPrefix)
     {
         var createdArtifact = scope.Compensation.RecordCreatedArtifact(
-            OnlineTestStageCategories.ThreadWrite,
+            OnlineTestFeatureCategories.ThreadWrite,
             "post",
             postId,
             $"{descriptionPrefix} '{replyMarker}'");
@@ -303,7 +301,7 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
         Func<CancellationToken, ValueTask> compensation)
     {
         var mutatedArtifact = scope.Compensation.RecordMutatedArtifact(
-            OnlineTestStageCategories.ThreadWrite,
+            OnlineTestFeatureCategories.ThreadWrite,
             artifactType,
             artifactId,
             description);
@@ -321,7 +319,7 @@ public sealed class ThreadWriteScenarioTests : OnlineSafeExecutionTestBase
         if (scope.Safe.Assets.OwnedThreadId is not > 0)
         {
             Assert.Inconclusive(
-                $"Skipping {operationName}: safe thread-write execution requires a dedicated root thread asset that is managed outside ordered suite prewarming. Set {OnlineTestEnvironmentVariables.SafeAssetsOwnedThreadId} to a disposable root thread for the safe account.");
+                $"Skipping {operationName}: safe thread-write execution requires a dedicated root thread. Set {OnlineTestEnvironmentVariables.SafeAssetsOwnedThreadId} to a disposable root thread for the safe account.");
         }
 
         if (scope.Safe.Assets.OwnedRootPostId is not > 0)
