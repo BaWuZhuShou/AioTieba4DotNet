@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using AioTieba4DotNet.Internal;
@@ -14,8 +15,8 @@ internal static class TiebaHttpRequestFactory
             TiebaHttpRequestKind.AppForm => CreateAppFormRequest(descriptor),
             TiebaHttpRequestKind.AppProto => CreateAppProtoRequest(descriptor),
             TiebaHttpRequestKind.WebGet => await CreateWebGetRequestAsync(descriptor, cancellationToken),
-            TiebaHttpRequestKind.WebForm => CreateWebFormRequest(descriptor),
-            _ => throw new InvalidOperationException($"Unsupported request kind '{descriptor.Kind}'.")
+            // 描述符仅由四个静态工厂创建，新增种类时同步更新分派。
+            _ => CreateWebFormRequest(descriptor)
         };
     }
 
@@ -72,6 +73,7 @@ internal static class TiebaHttpRequestFactory
 
     private static HttpRequestMessage CreateWebFormRequest(TiebaHttpRequestDescriptor descriptor)
     {
+        Debug.Assert(descriptor.Kind == TiebaHttpRequestKind.WebForm);
         return new HttpRequestMessage(HttpMethod.Post, descriptor.Uri)
         {
             Content = new FormUrlEncodedContent(descriptor.FormData!)

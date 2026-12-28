@@ -32,7 +32,7 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
         if (requestUri is null)
             return;
 
-        var requestKind = TiebaHttpRequestMetadata.TryGetRequestKind(request) ?? InferRequestKind(request);
+        var requestKind = TiebaHttpRequestMetadata.TryGetRequestKind(request) ?? InferRequestKind(request, requestUri);
         var account = TiebaHttpRequestMetadata.TryGetAccount(request);
 
         switch (requestKind)
@@ -47,21 +47,17 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
             case TiebaHttpRequestKind.WebGet:
             case TiebaHttpRequestKind.WebForm:
                 ApplyWebHeaders(request);
-                ApplyWebCookies(request, account);
-                NormalizeImageReferer(request);
+                ApplyWebCookies(request, requestUri, account);
+                NormalizeImageReferer(request, requestUri);
                 break;
             default:
-                NormalizeCustomRequest(request, account);
+                NormalizeCustomRequest(request, requestUri, account);
                 break;
         }
     }
 
-    private static TiebaHttpRequestKind InferRequestKind(HttpRequestMessage request)
+    private static TiebaHttpRequestKind InferRequestKind(HttpRequestMessage request, Uri requestUri)
     {
-        var requestUri = request.RequestUri;
-        if (requestUri is null)
-            return TiebaHttpRequestKind.Custom;
-
         if (string.Equals(requestUri.Host, Const.AppBaseHost, StringComparison.OrdinalIgnoreCase))
         {
             return request.Content is MultipartFormDataContent
@@ -79,12 +75,8 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
         return TiebaHttpRequestKind.Custom;
     }
 
-    private static void NormalizeCustomRequest(HttpRequestMessage request, Account? account)
+    private static void NormalizeCustomRequest(HttpRequestMessage request, Uri requestUri, Account? account)
     {
-        var requestUri = request.RequestUri;
-        if (requestUri is null)
-            return;
-
         if (string.Equals(requestUri.Host, Const.AppBaseHost, StringComparison.OrdinalIgnoreCase))
         {
             ApplyAppHeaders(request);
@@ -95,8 +87,8 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
             return;
 
         ApplyWebHeaders(request);
-        ApplyWebCookies(request, account);
-        NormalizeImageReferer(request);
+        ApplyWebCookies(request, requestUri, account);
+        NormalizeImageReferer(request, requestUri);
     }
 
     private static void ApplyAppHeaders(HttpRequestMessage request)
@@ -125,12 +117,12 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
         request.Headers.Connection.Add("keep-alive");
     }
 
-    private static void ApplyWebCookies(HttpRequestMessage request, Account? account)
+    private static void ApplyWebCookies(HttpRequestMessage request, Uri requestUri, Account? account)
     {
-        if (account is null || request.RequestUri is null)
+        if (account is null)
             return;
 
-        if (!string.Equals(request.RequestUri.Host, Const.WebBaseHost, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(requestUri.Host, Const.WebBaseHost, StringComparison.OrdinalIgnoreCase))
             return;
 
         if (string.IsNullOrWhiteSpace(account.Bduss) && string.IsNullOrWhiteSpace(account.Stoken))
@@ -146,14 +138,12 @@ internal sealed class TiebaHttpParityHandler : DelegatingHandler
         if (!string.IsNullOrWhiteSpace(account.Stoken))
             cookieParts.Add($"STOKEN={account.Stoken}");
 
-        if (cookieParts.Count > 0)
-            request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookieParts));
+        request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookieParts));
     }
 
-    private static void NormalizeImageReferer(HttpRequestMessage request)
+    private static void NormalizeImageReferer(HttpRequestMessage request, Uri requestUri)
     {
-        var requestUri = request.RequestUri;
-        if (requestUri is null || !IsImageHost(requestUri.Host))
+        if (!IsImageHost(requestUri.Host))
             return;
 
         var refererHeader = request.Headers.Referrer?.ToString();
