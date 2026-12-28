@@ -294,6 +294,10 @@ internal sealed class TiebaWebSocketEngine(
             // 其他关闭方若仍在等待后台任务，当前发送失败不能再等它结算。
             if (!pending.Task.IsCompleted) throw failure;
         }
+        catch (Exception) when (pending.Task.IsCompleted)
+        {
+            // 迟到的独立取消或其他发送异常不能覆盖路由终态，沿用下面的结果和异常映射。
+        }
 
         try
         {
