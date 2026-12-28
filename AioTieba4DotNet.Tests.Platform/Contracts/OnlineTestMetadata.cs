@@ -122,7 +122,8 @@ public static class OnlineTestApiCategories
 
     private static readonly Regex FirstClassCategoryPattern = new(
         @"^Api:(?<module>[A-Z][A-Za-z0-9]*)\.(?<method>[A-Z][A-Za-z0-9]*)$",
-        RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     public const string ClientInitWebSocketAsync = "Api:Client.InitWebSocketAsync";
     public const string ClientInitZIdAsync = "Api:Client.InitZIdAsync";

@@ -27,11 +27,13 @@ public static class PublicApiCoverageMatrixContract
 
     private static readonly Regex ApiClaimPattern = new(
         @"direct-api-(?<lane>safe|restricted)\((?<category>Api:[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*)\)",
-        RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     private static readonly Regex OnlineModuleSignaturePattern = new(
         @"^`?(?<contract>I[A-Za-z]+Module)\.(?<method>[A-Z][A-Za-z0-9]*)\(",
-        RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     public static readonly string[] AllowedTargetLanes =
     [

@@ -254,7 +254,12 @@ public sealed class CoverageReportTests
         foreach (var condition in xml.Descendants("condition"))
             condition.SetAttributeValue("coverage", "0%");
         using var input = Open(xml);
-        var noHits = Regex.Replace(PairedJson, """("(?:Hits|5|6|7)":)\d+""", "${1}0");
+        var noHits = Regex.Replace(
+            PairedJson,
+            """("(?:Hits|5|6|7)":)\d+""",
+            "${1}0",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(1));
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(noHits));
         Assert.ThrowsExactly<InvalidDataException>(() => CoverageReport.Read(input, json));
     }

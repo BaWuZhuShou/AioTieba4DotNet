@@ -22,7 +22,8 @@ public sealed class OnlineStyleContractTests
 
     private static readonly Regex TestClassRegex = new(
         @"\[TestClass\][\s\S]*?public\s+sealed\s+class\s+(?<name>\w+)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     [TestMethod]
     public void MigratedOnlineTestFilesUseTestsSuffixesAndSealedTestClassNames()

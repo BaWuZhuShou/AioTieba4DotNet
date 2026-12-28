@@ -223,7 +223,11 @@ internal static class CoverageReport
         if (!branch && coverage is null)
             return new Line(hits, 0, 0);
 
-        var match = Regex.Match(coverage ?? "", @"^([0-9]+(?:\.[0-9]+)?)% \(([0-9]+)/([0-9]+)\)$");
+        var match = Regex.Match(
+            coverage ?? "",
+            @"^([0-9]+(?:\.[0-9]+)?)% \(([0-9]+)/([0-9]+)\)$",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(1));
         if (!branch || !match.Success ||
             !decimal.TryParse(match.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percentage) ||
             !long.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var covered) ||
