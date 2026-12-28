@@ -31,6 +31,6 @@ internal static class ForumStatisticsMapper
         if (group.GetValue("group") is JArray groups && groups.Count > 1 && groups[1] is JObject secondGroup)
             values = secondGroup["values"] as JArray;
 
-        return values?.Select(static token => token?["value"]?.Value<int>() ?? 0).ToList() ?? [];
+        return values?.Select(static token => token["value"]?.Value<int>() ?? 0).ToList() ?? [];
     }
 }
