@@ -10,8 +10,8 @@ using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Users.UserTestFixture;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Users;
 

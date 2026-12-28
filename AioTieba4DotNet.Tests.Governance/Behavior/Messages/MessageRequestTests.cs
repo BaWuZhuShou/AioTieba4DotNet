@@ -36,7 +36,7 @@ public sealed class MessageRequestTests
     [TestMethod]
     public async Task ShortCursorListPadsOnlyMissingIds()
     {
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         socket.SetAccount(new SessionAccount(new string('b', 192)) { Cuid = "device" });
         socket.Expect(202003, _ => new GetGroupMsgResIdl { Error = new Error(), Data = new() });
 
@@ -59,7 +59,7 @@ public sealed class MessageRequestTests
     [TestMethod]
     public async Task ExtraCursorDoesNotCreateAnAdditionalGroup()
     {
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         socket.SetAccount(new SessionAccount(new string('b', 192)));
         socket.Expect(202003, _ => GroupReply(11));
 
@@ -72,7 +72,7 @@ public sealed class MessageRequestTests
     [TestMethod]
     public async Task MissingWebSocketAccountRejectsBothRequestsBeforeSending()
     {
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => new InitWebSocket(socket).RequestAsync());
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => new GetGroupMsg(socket).RequestAsync([31], [], 1));
         Assert.IsEmpty(socket.Requests);
@@ -83,7 +83,7 @@ public sealed class MessageRequestTests
     public async Task WarmupDoesNotLoadGroupsAndFailedBootstrapRetriesOnNextRead()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         socket.Account!.Cuid = "device";
         var client = new ClientModule(new ClientProtocol(new TiebaOperationDispatcher(session)));
@@ -118,7 +118,7 @@ public sealed class MessageRequestTests
     public async Task FailedGroupReadDoesNotShiftEitherCursorOrReloadBootstrap()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         var messages = CreateMessages(session);
         socket.Expect(1001, _ => Bootstrap());
@@ -149,7 +149,7 @@ public sealed class MessageRequestTests
     public async Task InboxCancellationAndPageValidationPrecedeAuthentication()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         var options = new TiebaOptions();
         using var session = new TiebaClientSession(options, new HttpCore(options, transport.CreateClient("anon")), socket);
         var messages = CreateMessages(session);
@@ -177,7 +177,7 @@ public sealed class MessageRequestTests
     public async Task MentionsSendAuthenticatedPageAndReturnContentWithoutErrorFields()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         transport.ExpectJson(MentionsPath, """
             {"at_list":[{"content":"hello","post_id":41,"replyer":{"id":57}}],
@@ -225,7 +225,7 @@ public sealed class MessageRequestTests
     public async Task HttpAndDefaultRawReplyRequestsUseSamePageAndCommand(bool raw)
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport, TiebaTransportMode.Http);
         transport.Expect(RepliesPath, async (request, ct) =>
         {
@@ -250,7 +250,7 @@ public sealed class MessageRequestTests
     public async Task RepliesPreferEncryptedWebSocketAndDoNotFallbackOnServerError()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         using var cancellation = new CancellationTokenSource();
         var messages = CreateMessages(session);

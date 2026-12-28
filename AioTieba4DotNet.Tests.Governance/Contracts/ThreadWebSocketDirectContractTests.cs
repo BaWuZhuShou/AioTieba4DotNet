@@ -10,6 +10,7 @@ using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;

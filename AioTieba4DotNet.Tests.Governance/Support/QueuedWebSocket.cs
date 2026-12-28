@@ -12,9 +12,9 @@ using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 
-namespace AioTieba4DotNet.Tests.Governance.Behavior.Messages;
+namespace AioTieba4DotNet.Tests.Governance.Support;
 
-internal sealed class MessageTestWebSocket : ITiebaWsCore
+internal sealed class QueuedWebSocket : ITiebaWsCore
 {
     private readonly Queue<(int Command, Func<byte[], IMessage> Respond,
         Func<CancellationToken, Task>? BeforeReply)> _steps = new();
@@ -27,8 +27,9 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
     internal TiebaClientSession CreateSession(ForumLookupTestTransport transport,
         TiebaTransportMode mode = TiebaTransportMode.Auto)
     {
-        var options = new TiebaOptions { Bduss = new string('b', 192), TransportMode = mode };
-        return new TiebaClientSession(options, new HttpCore(options, transport.CreateClient("messages")), this);
+        var options = new TiebaOptions { Bduss = TransportFixtures.ValidBduss, TransportMode = mode };
+        var http = new HttpCore(options, transport.CreateClient(nameof(QueuedWebSocket)));
+        return new TiebaClientSession(options, http, this);
     }
 
     internal void Expect(int command, Func<byte[], IMessage> respond, Func<CancellationToken, Task>? beforeReply = null)

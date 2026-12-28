@@ -128,6 +128,7 @@ public sealed class ThreadRecoveryRequestTests
     [DataRow(202L, 0L, false, "0", "0")]
     [DataRow(0L, 303L, false, "1", "0")]
     [DataRow(202L, 0L, true, "0", "1")]
+    [DataRow(0L, 303L, true, "1", "1")]
     public async Task RecoverPostsOneWebFormWithIndependentTargetAndMask(long tid, long pid, bool hide,
         string type, string mask)
     {

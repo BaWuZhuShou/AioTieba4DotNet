@@ -287,7 +287,7 @@ public sealed class ChatroomFlowTests
     {
         internal ForumLookupTestTransport Transport { get; } = new();
         internal RecordingMessageUsers Users { get; }
-        private MessageTestWebSocket Socket { get; } = new();
+        private QueuedWebSocket Socket { get; } = new();
         internal TiebaClientSession Session { get; }
         internal SessionAccount Account => Socket.Account!;
         internal MessagesModule Messages { get; }
@@ -314,6 +314,7 @@ public sealed class ChatroomFlowTests
             Transport.Expect(LevelPath, async (request, ct) =>
             {
                 Users.Calls.Add("level");
+                Assert.AreEqual("?cmd=301005", request.RequestUri!.Query);
                 var payload = await MultipartProtobuf.ReadAsync(request, ct);
                 var protobuf = GetLevelInfoReqIdl.Parser.ParseFrom(payload);
                 Assert.AreEqual(42L, protobuf.Data.ForumId);

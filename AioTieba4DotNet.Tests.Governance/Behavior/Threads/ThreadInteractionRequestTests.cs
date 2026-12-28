@@ -5,6 +5,7 @@ using AioTieba4DotNet.Transport.Http;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 using AgreeApi = AioTieba4DotNet.Api.Agree.Agree;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 

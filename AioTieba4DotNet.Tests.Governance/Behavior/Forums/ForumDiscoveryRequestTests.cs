@@ -12,7 +12,6 @@ using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Models;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Session;
-using AioTieba4DotNet.Tests.Governance.Behavior.Messages;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport.Http;
@@ -241,7 +240,7 @@ public sealed class ForumDiscoveryRequestTests
     public async Task ReplyQueryByIdUsesWebSocketAndPreservesMissingPageFlags()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         using var source = new CancellationTokenSource();
         transport.ExpectDetail(17, 17, "sample");
@@ -270,7 +269,7 @@ public sealed class ForumDiscoveryRequestTests
     public async Task ReplyServiceErrorDoesNotFallBackToHttp()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         socket.Expect(301001, _ => new FrsPageResIdl4lp { Error = new Error { Errorno = 28, Errmsg = "forbidden" } });
 
@@ -288,7 +287,7 @@ public sealed class ForumDiscoveryRequestTests
     public async Task SquareQueryUsesAuthenticatedWebSocketAndMapsForumCounts()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         using var source = new CancellationTokenSource();
         socket.Expect(309653, _ => new GetForumSquareResIdl
@@ -365,7 +364,7 @@ public sealed class ForumDiscoveryRequestTests
     public async Task SquareServiceErrorStopsBeforeMappingAndDoesNotFallBackToHttp()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         socket.Expect(309653, _ => new GetForumSquareResIdl { Error = new Error { Errorno = 31 } });
 

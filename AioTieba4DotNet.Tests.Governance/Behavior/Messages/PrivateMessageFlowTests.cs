@@ -9,6 +9,7 @@ using AioTieba4DotNet.Modules;
 using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using GroupMsg = GetGroupMsgResIdl.Types.DataRes.Types.GroupMsg;
@@ -324,7 +325,7 @@ public sealed class PrivateMessageFlowTests
     {
         private readonly ForumLookupTestTransport _transport = new();
         private readonly TiebaClientSession _session;
-        internal MessageTestWebSocket Socket { get; } = new();
+        internal QueuedWebSocket Socket { get; } = new();
         internal MessagesModule Messages { get; }
 
         internal MessageClient()

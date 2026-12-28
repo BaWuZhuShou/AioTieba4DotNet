@@ -6,19 +6,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Api.DelThread;
 using AioTieba4DotNet.Contracts;
-using AioTieba4DotNet.Internal;
-using AioTieba4DotNet.Modules;
-using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Tests.Governance.Support;
-using AioTieba4DotNet.Transport;
 using AioTieba4DotNet.Transport.Http;
 using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
+using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadTestFixture;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Threads;
@@ -352,7 +350,7 @@ public sealed class ThreadManagementRequestTests
         if (mode == TiebaTransportMode.Http)
             transport.Expect(TabPath, RespondWithTabsAsync);
 
-        var tabs = await CreateModule(session).GetTabMapAsync(101UL);
+        var tabs = await CreateModuleWithEmptyCache(session).GetTabMapAsync(101UL);
 
         Assert.AreEqual(2, tabs.Count);
         Assert.AreEqual(7, tabs["讨论"]);
@@ -389,7 +387,7 @@ public sealed class ThreadManagementRequestTests
         using var http = new HttpCore(options, transport.CreateClient("tabs"));
         using var session = new TiebaClientSession(options, http, ws);
 
-        var result = CreateModule(session).GetTabMapAsync(ForumName);
+        var result = CreateModuleWithEmptyCache(session).GetTabMapAsync(ForumName);
         if (denied)
         {
             var error = await Assert.ThrowsExactlyAsync<TieBaServerException>(() => result);
@@ -409,13 +407,6 @@ public sealed class ThreadManagementRequestTests
         Assert.AreEqual(309466, ws.LastCommand);
         AssertTabQuery(ws.LastWsData);
         transport.AssertComplete();
-    }
-
-    private static ThreadModule CreateModule(TiebaClientSession session)
-    {
-        var dispatcher = new TiebaOperationDispatcher(session);
-        var identities = new ForumIdentityResolver(dispatcher, new ForumInfoCache());
-        return new ThreadModule(new ThreadProtocol(dispatcher, identities, new ForumProtocol(dispatcher, identities)));
     }
 
     private static void AssertTabQuery(byte[] payload)

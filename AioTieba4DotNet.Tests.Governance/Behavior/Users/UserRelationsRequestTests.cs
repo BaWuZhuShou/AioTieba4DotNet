@@ -17,8 +17,8 @@ using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport.Http;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Users;
 

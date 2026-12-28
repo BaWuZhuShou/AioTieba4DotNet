@@ -5,9 +5,6 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Api.AddPost;
 using AioTieba4DotNet.Contracts;
-using AioTieba4DotNet.Internal;
-using AioTieba4DotNet.Modules;
-using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Tests.Governance.Support;
@@ -17,7 +14,9 @@ using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
+using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadTestFixture;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 using SessionAccount = AioTieba4DotNet.Session.Account;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Threads;
@@ -32,8 +31,10 @@ public sealed class PostSubmissionTests
     [TestMethod]
     [DataRow(TiebaTransportMode.Http, null)]
     [DataRow(TiebaTransportMode.Http, "回复者")]
+    [DataRow(TiebaTransportMode.Http, " 回复者 ")]
     [DataRow(TiebaTransportMode.Auto, null)]
     [DataRow(TiebaTransportMode.WebSocketOnly, "回复者")]
+    [DataRow(TiebaTransportMode.WebSocketOnly, " 回复者 ")]
     public Task AddPostPreservesBodyAndOptionalName(TiebaTransportMode mode, string? name) =>
         AssertSubmissionAsync(mode, name, Reply("0"), async result => Assert.IsTrue(await result));
 
@@ -92,7 +93,7 @@ public sealed class PostSubmissionTests
         using var session = CreateSession(transport, TiebaTransportMode.Auto, ws);
         ExpectPost(transport, Reply("0"), "回复者");
 
-        Assert.IsTrue(await CreateModule(session).AddPostAsync(ForumName, ThreadId, Content, "回复者"));
+        Assert.IsTrue(await CreateModuleWithEmptyCache(session).AddPostAsync(ForumName, ThreadId, Content, "回复者"));
 
         Assert.AreEqual(1, attempts);
         transport.AssertComplete(LoginPath, FidPath, PostPath);
@@ -136,7 +137,7 @@ public sealed class PostSubmissionTests
         if (mode == TiebaTransportMode.Http)
             ExpectPost(transport, response, name);
 
-        await assertResult(CreateModule(session).AddPostAsync(ForumName, ThreadId, Content, name));
+        await assertResult(CreateModuleWithEmptyCache(session).AddPostAsync(ForumName, ThreadId, Content, name));
 
         if (mode == TiebaTransportMode.Http)
         {
@@ -167,13 +168,6 @@ public sealed class PostSubmissionTests
         account.CuidGalaxy2 = "fixture-galaxy";
         account.C3Aid = "fixture-c3";
         return session;
-    }
-
-    private static ThreadModule CreateModule(TiebaClientSession session)
-    {
-        var dispatcher = new TiebaOperationDispatcher(session);
-        var identities = new ForumIdentityResolver(dispatcher, new ForumInfoCache());
-        return new ThreadModule(new ThreadProtocol(dispatcher, identities, new ForumProtocol(dispatcher, identities)));
     }
 
     private static void ExpectPost(ForumLookupTestTransport transport, AddPostResIdl response, string? name)

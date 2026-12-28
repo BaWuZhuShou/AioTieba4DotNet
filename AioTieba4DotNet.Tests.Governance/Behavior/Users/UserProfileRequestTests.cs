@@ -8,9 +8,9 @@ using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Users.UserTestFixture;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Users;
 
@@ -46,6 +46,7 @@ public sealed class UserProfileRequestTests
 
     [TestMethod]
     [DataRow("""{"error_code":19,"error_msg":"primary","error":"secondary","errmsg":"last","data":{}}""", "primary")]
+    [DataRow("""{"error_code":19,"error_msg":"denied","data":{"user_forum_info":{"level_id":"invalid"}}}""", "denied")]
     [DataRow("""{"error_code":19,"error_msg":null,"error":"secondary","errmsg":"last"}""", "secondary")]
     [DataRow("""{"error_code":19,"error":null,"errmsg":"last"}""", "last")]
     [DataRow("""{"error_code":19,"error_msg":"","error":"ignored"}""", "")]

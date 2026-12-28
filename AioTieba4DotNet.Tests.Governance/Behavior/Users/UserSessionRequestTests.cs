@@ -13,8 +13,8 @@ using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Transport.Http;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
-using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Users;
 

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AioTieba4DotNet.Internal;
 using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -19,7 +20,7 @@ public sealed class MessageLookupTests
     public async Task LookupFailureDoesNotStartSend()
     {
         using var transport = new ForumLookupTestTransport();
-        using var session = new MessageTestWebSocket().CreateSession(transport);
+        using var session = new QueuedWebSocket().CreateSession(transport);
         var users = new RecordingMessageUsers(0);
         var messages = new MessagesProtocol(new TiebaOperationDispatcher(session), users);
 
@@ -33,7 +34,7 @@ public sealed class MessageLookupTests
     public async Task PreCanceledSendSkipsLookup()
     {
         using var transport = new ForumLookupTestTransport();
-        using var session = new MessageTestWebSocket().CreateSession(transport);
+        using var session = new QueuedWebSocket().CreateSession(transport);
         var users = new RecordingMessageUsers(42);
         var messages = new MessagesProtocol(new TiebaOperationDispatcher(session), users);
         var token = new CancellationToken(canceled: true);
@@ -50,7 +51,7 @@ public sealed class MessageLookupTests
     public async Task BlankNameFailsBeforeLookup()
     {
         using var transport = new ForumLookupTestTransport();
-        using var session = new MessageTestWebSocket().CreateSession(transport);
+        using var session = new QueuedWebSocket().CreateSession(transport);
         var users = new RecordingMessageUsers(42);
         var messages = new MessagesProtocol(new TiebaOperationDispatcher(session), users);
 
@@ -65,7 +66,7 @@ public sealed class MessageLookupTests
     public async Task ValidUserIsResolvedBeforeBlankContentFails()
     {
         using var transport = new ForumLookupTestTransport();
-        using var session = new MessageTestWebSocket().CreateSession(transport);
+        using var session = new QueuedWebSocket().CreateSession(transport);
         using var cancellation = new CancellationTokenSource();
         var users = new RecordingMessageUsers(42);
         var messages = new MessagesProtocol(new TiebaOperationDispatcher(session), users);
@@ -84,7 +85,7 @@ public sealed class MessageLookupTests
     {
         const string panelPath = "/home/get/panel";
         using var transport = new ForumLookupTestTransport();
-        using var session = new MessageTestWebSocket().CreateSession(transport);
+        using var session = new QueuedWebSocket().CreateSession(transport);
         var dispatcher = new TiebaOperationDispatcher(session);
         var users = new UserProtocol(dispatcher, new ForumIdentityResolver(dispatcher, new ForumInfoCache()));
         var messages = new MessagesProtocol(dispatcher, users);
@@ -100,7 +101,7 @@ public sealed class MessageLookupTests
     public async Task ResolvedIdIsSentWithOriginalContentAndMessageIdReturned()
     {
         using var transport = new ForumLookupTestTransport();
-        var ws = new MessageTestWebSocket();
+        var ws = new QueuedWebSocket();
         using var session = ws.CreateSession(transport);
         var users = new RecordingMessageUsers(42);
         var messages = new MessagesProtocol(new TiebaOperationDispatcher(session), users);

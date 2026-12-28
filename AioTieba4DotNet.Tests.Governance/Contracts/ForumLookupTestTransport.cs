@@ -88,6 +88,7 @@ internal sealed class ForumLookupTestTransport : HttpMessageHandler, IHttpClient
     {
         Expect(DetailPath, async (request, ct) =>
         {
+            Assert.AreEqual("?cmd=303021", request.RequestUri!.Query);
             var payload = await MultipartProtobuf.ReadAsync(request, ct);
             var protobuf = GetForumDetailReqIdl.Parser.ParseFrom(payload);
             Assert.AreEqual(unchecked((long)requestedId), protobuf.Data.ForumId);

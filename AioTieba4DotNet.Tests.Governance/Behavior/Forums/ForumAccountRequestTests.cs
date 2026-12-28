@@ -12,7 +12,6 @@ using AioTieba4DotNet.Api.GetSelfFollowForums;
 using AioTieba4DotNet.Api.SignGrowth;
 using AioTieba4DotNet.Api.UndislikeForum;
 using AioTieba4DotNet.Contracts;
-using AioTieba4DotNet.Tests.Governance.Behavior.Messages;
 using AioTieba4DotNet.Tests.Governance.Contracts;
 using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport.Http;
@@ -379,7 +378,7 @@ public sealed class ForumAccountRequestTests
     public async Task DislikeListSendsSameAuthenticatedPageOverHttpAndWebSocket(TiebaTransportMode mode)
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport, mode);
         var forums = CreateForums(session);
         using var source = new CancellationTokenSource();
@@ -431,7 +430,7 @@ public sealed class ForumAccountRequestTests
     public async Task DislikeListServiceErrorDoesNotRetryOverHttp()
     {
         using var transport = new ForumLookupTestTransport();
-        var socket = new MessageTestWebSocket();
+        var socket = new QueuedWebSocket();
         using var session = socket.CreateSession(transport);
         var forums = CreateForums(session);
         socket.Expect(309692, _ => new GetDislikeListResIdl { Error = new Error { Errorno = 27, Errmsg = "denied" } });

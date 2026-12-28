@@ -13,8 +13,8 @@ using AioTieba4DotNet.Transport.Http;
 using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
 using static AioTieba4DotNet.Tests.Governance.Contracts.ForumLookupTestTransport;
+using static AioTieba4DotNet.Tests.Governance.Support.TransportFixtures;
 using BawuTeam = GetBawuInfoResIdl.Types.DataRes.Types.BawuTeam;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Admins;
