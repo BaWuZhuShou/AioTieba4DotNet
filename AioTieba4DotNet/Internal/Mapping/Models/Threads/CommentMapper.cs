@@ -1,73 +1,26 @@
-﻿using System.Diagnostics.CodeAnalysis;
-using AioTieba4DotNet.Models.Contents;
+﻿using AioTieba4DotNet.Models.Contents;
 using AioTieba4DotNet.Models.Threads;
 
 namespace AioTieba4DotNet.Internal.Mapping;
 
 internal static class CommentMapper
 {
-    [SuppressMessage("Critical Code Smell", "S3776:Refactor this method to reduce its Cognitive Complexity",
-        Justification =
-            "The comment mapper keeps reply-prefix trimming and fragment-list updates in one place so the transformation from protobuf content remains explicit and behavior-preserving.")]
     internal static Comment FromTbData(SubPostList? dataProto)
-
     {
         if (dataProto == null) return new Comment { Content = ContentMapper.FromTbData((IEnumerable<PbContent>?)null) };
 
-
         var content = ContentMapper.FromTbData(dataProto.Content);
-
-
         long replyToId = 0;
-
-        if (content.Frags.Count >= 2 &&
-            content.Frags[0] is FragText { Text: "回复 " } &&
-            dataProto.Content.Count >= 2)
-
+        if (content.Frags.Count >= 2 && content.Frags[0] is FragText { Text: "回复 " } prefix)
         {
+            // 每个原始项至多生成一个片段。回复 ID 取过滤前的第二项。
             replyToId = dataProto.Content[1].Uid;
-
-            var f0 = content.Frags[0];
-
-            var f1 = content.Frags[1];
-
-            if (f0 is FragText t0) content.Texts.Remove(t0);
-
-            if (f1 is FragText t1) content.Texts.Remove(t1);
-
-            if (f1 is FragAt a1) content.Ats.Remove(a1);
-
+            content.Texts.Remove(prefix);
+            if (content.Frags[1] is FragText recipient) content.Texts.Remove(recipient);
+            if (content.Frags[1] is FragAt mention) content.Ats.Remove(mention);
             content.Frags.RemoveRange(0, 2);
-
-
-            if (content.Frags.Count > 0 && content.Frags[0] is FragText firstFragText &&
-                firstFragText.Text.StartsWith(" :"))
-
-            {
-                var trimmedText = firstFragText.Text[2..];
-
-                if (string.IsNullOrEmpty(trimmedText))
-
-                {
-                    content.Frags.RemoveAt(0);
-
-                    content.Texts.Remove(firstFragText);
-                }
-
-                else
-
-                {
-                    var newFirstText = new FragText { Text = trimmedText };
-
-                    content.Frags[0] = newFirstText;
-
-                    var indexInTexts = content.Texts.IndexOf(firstFragText);
-
-                    if (indexInTexts != -1) content.Texts[indexInTexts] = newFirstText;
-                }
-            }
+            TrimReplySeparator(content);
         }
-
 
         return new Comment
         {
@@ -80,5 +33,25 @@ internal static class CommentMapper
             Disagree = dataProto.Agree?.DisagreeNum ?? 0,
             CreateTime = dataProto.Time
         };
+    }
+
+    private static void TrimReplySeparator(Content content)
+    {
+        if (content.Frags.Count == 0 || content.Frags[0] is not FragText first ||
+            !first.Text.StartsWith(" :", StringComparison.CurrentCulture))
+            return;
+
+        // 收集时两份列表按顺序共享文本对象。此时首片段也是首文本，后续片段保留原下标。
+        var trimmedText = first.Text[2..];
+        if (trimmedText.Length == 0)
+        {
+            content.Frags.RemoveAt(0);
+            content.Texts.RemoveAt(0);
+            return;
+        }
+
+        var replacement = new FragText { Text = trimmedText };
+        content.Frags[0] = replacement;
+        content.Texts[0] = replacement;
     }
 }

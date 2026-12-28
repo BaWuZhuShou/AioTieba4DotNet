@@ -21,7 +21,7 @@ internal static class ThreadMapper
             Content = ContentMapper.FromTbData(threadInfo),
             Title = threadInfo.Title,
             Fid = threadInfo.Fid,
-            Fname = threadInfo.Fname ?? string.Empty,
+            Fname = threadInfo.Fname,
             Tid = threadInfo.Id,
             Pid = threadInfo.FirstPostId,
             User = UserInfoTMapper.FromTbData(threadInfo.Author),
@@ -35,7 +35,7 @@ internal static class ThreadMapper
             IsHide = threadInfo.IsFrsMask == 1,
             IsLivePost = threadInfo.IsLivepost == 1,
             VoteInfo = threadInfo.PollInfo != null ? VoteInfoMapper.FromTbData(threadInfo.PollInfo) : null,
-            ShareOrigin = threadInfo is { IsShareThread: 1, OriginThreadInfo.Pid: > 0 }
+            ShareOrigin = threadInfo.IsShareThread == 1 && threadInfo.OriginThreadInfo is { Pid: > 0 }
                 ? ShareThreadMapper.FromTbData(threadInfo.OriginThreadInfo)
                 : null,
             ViewNum = threadInfo.ViewNum,
