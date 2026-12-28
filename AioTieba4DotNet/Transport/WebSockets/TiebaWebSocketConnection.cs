@@ -31,7 +31,10 @@ internal sealed class ClientWebSocketConnectionFactory(TiebaWebSocketOptions opt
 internal sealed class ClientWebSocketConnection(TiebaWebSocketOptions options) : ITiebaWebSocketConnection
 {
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly CancellationTokenSource _stopSending = new();
     private readonly ClientWebSocket _socket = new();
+    private bool _disposed;
+    private int _sendUsers = 1; // 适配器本身也持有一份，直至取消回调执行完毕。
 
     public WebSocketState State => _socket.State;
 
@@ -48,14 +51,47 @@ internal sealed class ClientWebSocketConnection(TiebaWebSocketOptions options) :
 
     public async Task SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
     {
-        await _sendLock.WaitAsync(cancellationToken);
+        lock (_sendLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _sendUsers++;
+        }
+
+        var acquired = false;
         try
         {
+            await WaitForSendAsync(cancellationToken);
+            acquired = true;
             await _socket.SendAsync(buffer, WebSocketMessageType.Binary, true, cancellationToken);
         }
         finally
         {
-            _sendLock.Release();
+            if (acquired) _sendLock.Release();
+            ReleaseSendUser();
+        }
+    }
+
+    private async Task WaitForSendAsync(CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopSending.Token);
+        try
+        {
+            await _sendLock.WaitAsync(linked.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ObjectDisposedException(nameof(ClientWebSocketConnection));
+        }
+    }
+
+    private void ReleaseSendUser()
+    {
+        lock (_sendLock)
+        {
+            if (--_sendUsers != 0) return;
+            _sendLock.Dispose();
+            _stopSending.Dispose();
         }
     }
 
@@ -88,7 +124,20 @@ internal sealed class ClientWebSocketConnection(TiebaWebSocketOptions options) :
 
     public void Dispose()
     {
-        _sendLock.Dispose();
-        _socket.Dispose();
+        lock (_sendLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+
+        try
+        {
+            _stopSending.Cancel();
+        }
+        finally
+        {
+            ReleaseSendUser();
+            _socket.Dispose();
+        }
     }
 }

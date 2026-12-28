@@ -147,6 +147,189 @@ public sealed class WebSocketShutdownRaceTests
     }
 
     [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public async Task SettledRequestSurvivesLateSendFailure(bool replyWins, bool disposeFirst)
+    {
+        using var caller = new CancellationTokenSource();
+        var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { SendCompletion = send.Task };
+        using var engine = CreateEngine(connection);
+        var request = engine.SendAsync(51, [1], cancellationToken: caller.Token);
+        var id = await SettleBeforeSendReturnsAsync(connection, caller, replyWins);
+        if (disposeFirst) engine.Dispose();
+        else connection.Close.SetResult();
+        send.SetException(disposeFirst ? new ObjectDisposedException("socket") : new IOException("send"));
+
+        await AssertSettledAsync(request, replyWins, id, caller.Token);
+        Assert.AreEqual(1, connection.SendCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(disposeFirst ? 0 : 1, connection.CloseCount);
+        if (!disposeFirst)
+            Assert.AreEqual(WebSocketCloseStatus.InternalServerError, await connection.Closing.Task.WaitAsync(Timeout));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task LateTransportCancellationCannotReplaceSettledRequest(bool replyWins)
+    {
+        using var caller = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(caller.Token);
+        var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { SendCompletion = send.Task };
+        using var engine = CreateEngine(connection);
+        var request = engine.SendAsync(51, [1], cancellationToken: caller.Token);
+        var id = await SettleBeforeSendReturnsAsync(connection, caller, replyWins);
+        caller.Cancel();
+        send.SetCanceled(linked.Token);
+        await AssertSettledAsync(request, replyWins, id, caller.Token);
+        Assert.AreEqual(1, connection.SendCount);
+        Assert.AreEqual(0, connection.DisposeCount);
+        connection.Close.SetResult();
+        await engine.CloseAsync().WaitAsync(Timeout);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task SendOwnerKeepsSettledResultWhenCleanupFails(bool replyWins)
+    {
+        using var caller = new CancellationTokenSource();
+        var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { SendCompletion = send.Task };
+        using var engine = CreateEngine(connection);
+        var request = engine.SendAsync(51, [1], cancellationToken: caller.Token);
+        var id = await SettleBeforeSendReturnsAsync(connection, caller, replyWins);
+        connection.SendCompletion = Task.CompletedTask;
+        var waiting = engine.SendAsync(54, [2]);
+        var failure = new IOException("send");
+        var close = new IOException("close");
+        connection.DisposeFailure = new IOException("dispose");
+        connection.Close.SetException(close);
+        send.SetException(failure);
+
+        var other = await Assert.ThrowsExactlyAsync<AggregateException>(() => waiting.WaitAsync(Timeout));
+        Assert.HasCount(2, other.InnerExceptions);
+        var trigger = Assert.IsInstanceOfType<TiebaWebSocketConnectionLostException>(other.InnerExceptions[0]);
+        Assert.AreSame(failure, trigger.InnerException);
+        Assert.AreSame(close, other.InnerExceptions[1]);
+        await AssertSettledAsync(request, replyWins, id, caller.Token);
+        Assert.AreEqual(2, connection.SendCount);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+    }
+
+    private static async Task<int> SettleBeforeSendReturnsAsync(ControlledWebSocketConnection connection,
+        CancellationTokenSource caller, bool replyWins)
+    {
+        await Task.WhenAll(connection.Sent.Task, connection.Receiving.Task).WaitAsync(Timeout);
+        var id = connection.LastRequestId;
+        if (replyWins)
+        {
+            connection.Receive.SetResult(new TiebaWebSocketFrameCodec().Pack([7], 51, id, null));
+            await connection.ReadingNextFrame.Task.WaitAsync(Timeout);
+        }
+        else
+        {
+            caller.Cancel();
+        }
+
+        return id;
+    }
+
+    private static async Task AssertSettledAsync(Task<WSRes> request, bool replyWins, int id, CancellationToken caller)
+    {
+        if (replyWins)
+        {
+            var response = await request.WaitAsync(Timeout, CancellationToken.None);
+            Assert.AreEqual(51, response.Cmd);
+            Assert.AreEqual(id, response.ReqId);
+            CollectionAssert.AreEqual(new byte[] { 7 }, response.Payload.Data.ToByteArray());
+        }
+        else
+        {
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                request.WaitAsync(Timeout, CancellationToken.None));
+            Assert.AreEqual(caller, canceled.CancellationToken);
+            Assert.IsTrue(request.IsCanceled);
+        }
+    }
+
+    [TestMethod]
+    public async Task LateSendFailureKeepsAggregateAlreadyDeliveredToReaders()
+    {
+        var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { SendCompletion = send.Task, HoldBackgroundTasks = true };
+        using var engine = CreateEngine(connection);
+        var request = engine.SendAsync(55, [1]);
+        await Task.WhenAll(connection.Sent.Task, connection.Receiving.Task, connection.Delaying.Task).WaitAsync(Timeout);
+        var closing = engine.CloseAsync();
+        await connection.Closing.Task.WaitAsync(Timeout);
+        var close = new IOException("close");
+        var background = new FormatException("receive");
+        connection.Close.SetException(close);
+        connection.Receive.SetException(background);
+        connection.Heartbeat.SetCanceled();
+        var aggregate = await Assert.ThrowsExactlyAsync<AggregateException>(() => closing.WaitAsync(Timeout));
+        CollectionAssert.AreEqual(new Exception[] { close, background }, aggregate.InnerExceptions);
+
+        send.SetException(new ObjectDisposedException("socket"));
+        Assert.AreSame(aggregate, await Assert.ThrowsExactlyAsync<AggregateException>(() => request.WaitAsync(Timeout)));
+        Assert.AreEqual(1, connection.SendCount);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+    }
+
+    [TestMethod]
+    public async Task FastConnectRevalidatesIdentityAfterReadingSocketState()
+    {
+        using var resumeState = new ManualResetEventSlim();
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = new ControlledWebSocketConnection
+        {
+            OnConnect = _ => connected.Task.WaitAsync(Timeout, CancellationToken.None)
+        };
+        var replacement = new ControlledWebSocketConnection();
+        using var engine = CreateEngine(old, replacement);
+        var opening = engine.ConnectAsync();
+        await old.Connecting.Task.WaitAsync(Timeout);
+        old.OnReadState = () =>
+        {
+            reading.TrySetResult();
+            if (!resumeState.Wait(Timeout)) throw new TimeoutException();
+        };
+
+        var fast = Task.Run(() => engine.ConnectAsync());
+        try
+        {
+            await reading.Task.WaitAsync(Timeout);
+            var closing = engine.CloseAsync();
+            await old.Closing.Task.WaitAsync(Timeout);
+            connected.SetResult();
+            await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(() => opening.WaitAsync(Timeout));
+            resumeState.Set();
+            await fast.WaitAsync(Timeout);
+            Assert.AreEqual(1, replacement.CreateCount);
+            old.Close.SetResult();
+            await closing.WaitAsync(Timeout);
+            Assert.AreEqual(1, old.DisposeCount);
+            Assert.AreEqual(0, replacement.DisposeCount);
+        }
+        finally
+        {
+            resumeState.Set();
+            connected.TrySetResult();
+            old.Close.TrySetResult();
+        }
+    }
+
+    [TestMethod]
     public async Task DisposeDuringFactoryCreationReleasesUnpublishedSocket()
     {
         var connection = new ControlledWebSocketConnection();

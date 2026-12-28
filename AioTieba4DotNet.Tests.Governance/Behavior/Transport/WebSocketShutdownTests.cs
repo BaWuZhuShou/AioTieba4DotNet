@@ -136,6 +136,71 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
+    public async Task PendingRequestMapsSingleCloseErrorAfterTransportSelection()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var close = new IOException("close");
+        exchange.Connection.Close.SetException(close);
+        Assert.AreSame(close, await Assert.ThrowsExactlyAsync<IOException>(() =>
+            exchange.Engine.CloseAsync().WaitAsync(exchange.Deadline)));
+        Assert.AreSame(close, await Assert.ThrowsExactlyAsync<IOException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        var request = await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+        Assert.AreSame(close, request.InnerException);
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    public async Task SendFailureDoesNotWaitForAnotherOwnerToFinishClosing()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.SendCompletion = send.Task;
+        var sending = exchange.Engine.SendAsync(43, [2]);
+        var closing = exchange.Engine.CloseAsync();
+        await connection.Closing.Task.WaitAsync(exchange.Deadline);
+
+        var failure = new WebSocketException();
+        send.SetException(failure);
+        var error = await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            sending.WaitAsync(exchange.Deadline));
+        Assert.AreSame(failure, error.InnerException);
+        Assert.IsFalse(closing.IsCompleted);
+        Assert.IsFalse(exchange.Request.IsCompleted);
+        connection.Close.SetResult();
+        await closing.WaitAsync(exchange.Deadline);
+        await exchange.AssertDisconnectedAsync();
+        exchange.AssertClosedOnce(expectedSends: 2);
+    }
+
+    [TestMethod]
+    public async Task UnsettledSenderReportsReleaseFailureAfterNotifyingOtherReaders()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var failure = new InvalidOperationException("send");
+        var release = new IOException("dispose");
+        connection.SendCompletion = Task.FromException(failure);
+        connection.DisposeFailure = release;
+        connection.Close.SetResult();
+
+        var sender = exchange.Engine.SendAsync(43, [2]);
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() => sender.WaitAsync(exchange.Deadline));
+        var trigger = Assert.IsInstanceOfType<TiebaWebSocketConnectionLostException>(AssertPair(error, release));
+        Assert.AreSame(failure, trigger.InnerException);
+        Assert.AreSame(trigger, await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline)));
+        Assert.AreSame(trigger, await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        exchange.AssertClosedOnce(expectedSends: 2);
+    }
+
+    [TestMethod]
     public async Task DisposeFailsPendingRequestAndEndsPushWithoutClosingSocket()
     {
         await using var exchange = new PendingExchange();

@@ -272,36 +272,38 @@ internal sealed class TiebaWebSocketEngine(
         try
         {
             await connection.Connection.SendAsync(buffer, cancellationToken);
-            return await pending.Task;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             connection.Router.CancelPending(reqId, cancellationToken);
-            throw;
         }
-        catch (WebSocketException exception)
+        catch (Exception exception) when (exception is WebSocketException or IOException or InvalidOperationException)
         {
-            throw await HandleConnectionFailureAsync(connection,
-                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.",
-                exception);
+            var failure = CreateConnectionLostException(
+                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.", exception);
+            try
+            {
+                await ShutdownConnectionAsync(connection, false, failure, CancellationToken.None);
+            }
+            catch (Exception) when (pending.Task.IsCompletedSuccessfully || pending.Task.IsCanceled)
+            {
+                // 自己负责清理时，清理错误也不能改写先到的回复或个人取消。
+                return await pending.Task;
+            }
+
+            // 其他关闭方若仍在等待后台任务，当前发送失败不能再等它结算。
+            if (!pending.Task.IsCompleted) throw failure;
         }
-        catch (IOException exception)
+
+        try
         {
-            throw await HandleConnectionFailureAsync(connection,
-                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.",
-                exception);
+            return await pending.Task;
         }
-        catch (ObjectDisposedException exception)
+        catch (Exception exception) when (exception is WebSocketException or IOException or InvalidOperationException)
         {
-            throw await HandleConnectionFailureAsync(connection,
-                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.",
-                exception);
-        }
-        catch (InvalidOperationException exception)
-        {
-            throw await HandleConnectionFailureAsync(connection,
-                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.",
-                exception);
+            // 路由器的故障由关闭方发布，保持既有发送边界的异常映射。
+            throw CreateConnectionLostException(
+                $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.", exception);
         }
     }
 
@@ -624,7 +626,11 @@ internal sealed class TiebaWebSocketEngine(
 
     private bool TryGetOpenConnection(out TiebaWebSocketConnectionContext? connection)
     {
-        return TryGetCurrentConnection(out connection) && connection!.IsOpen;
+        if (!TryGetCurrentConnection(out connection) || !connection!.IsOpen) return false;
+        lock (_syncRoot)
+        {
+            return ReferenceEquals(_currentConnection, connection);
+        }
     }
 
     private bool TryGetCurrentConnection(out TiebaWebSocketConnectionContext? connection)
