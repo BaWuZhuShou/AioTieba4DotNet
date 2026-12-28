@@ -46,6 +46,8 @@ internal sealed class TiebaClientSession : IDisposable
 
     internal bool IsAuthenticated => CurrentState.IsAuthenticated;
 
+    internal bool WebSocketWarmupsStopped => _warmupsStopped;
+
     internal TiebaOptions Options { get; }
 
     internal ITiebaHttpCore HttpCore { get; }

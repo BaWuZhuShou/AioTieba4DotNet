@@ -78,6 +78,9 @@ internal sealed class TiebaOperationDispatcher(TiebaClientSession session)
                 throw CreateUnsupportedPathException(descriptor,
                     "The WebSocket path is unavailable and no HTTP fallback path exists.", exception);
 
+            // 预热失败可能晚于会话释放，外借的 HTTP 客户端此时仍能发送请求。
+            if (session.WebSocketWarmupsStopped) throw;
+
             return await ExecuteAndApplyMutationAsync(descriptor, descriptor.ExecuteHttpAsync, cancellationToken);
         }
     }

@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -111,20 +112,72 @@ public sealed class WebSocketShutdownRoutingTests
         Assert.AreEqual(1, connection.DisposeCount);
     }
 
+    [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 0)]
+    public async Task AutoFallsBackOnLateConnectFailureOnlyWhileSessionIsActive(bool disposeBeforeFailure,
+        int expectedPosts)
+    {
+        var connect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { OnConnect = _ => connect.Task };
+        connection.Close.SetResult();
+        using var fixture = new RoutingFixture(TiebaTransportMode.Auto, connection, borrowHttpClient: true);
+        using var borrowed = fixture.HttpClient;
+        var result = fixture.ExecuteAsync(CancellationToken.None);
+        await connection.Connecting.Task.WaitAsync(Deadline);
+        if (disposeBeforeFailure) await Task.Run(fixture.Dispose).WaitAsync(Deadline);
+        Assert.IsFalse(result.IsCompleted);
+
+        var failure = new IOException("late connect failure");
+        connect.SetException(failure);
+        if (disposeBeforeFailure)
+        {
+            var error = await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(() =>
+                result.WaitAsync(Deadline));
+            Assert.AreSame(failure, error.InnerException);
+        }
+        else
+        {
+            Assert.AreEqual("http", await result.WaitAsync(Deadline));
+        }
+
+        Assert.AreEqual(expectedPosts, fixture.Http.SendCount);
+        Assert.AreEqual(0, fixture.WebSocketCalls);
+        Assert.AreEqual(0, connection.SendCount);
+        Assert.AreEqual(1, connection.CreateCount);
+        Assert.AreEqual(1, connection.ConnectCount);
+        Assert.AreEqual(disposeBeforeFailure ? 0 : 1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+        fixture.Dispose();
+        Assert.AreEqual(0, fixture.Http.DisposeCount);
+        Assert.AreEqual("available", await borrowed.GetStringAsync("https://fixture.invalid/check").WaitAsync(Deadline));
+        Assert.AreEqual(expectedPosts + 1, fixture.Http.SendCount);
+    }
+
     private sealed class RoutingFixture : IDisposable
     {
         private readonly TiebaClientSession _session;
-        internal ControlledHttpHandler Http { get; } = new((_, _) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("http") }));
+        internal ControlledHttpHandler Http { get; } = new((request, _) =>
+        {
+            var body = (request.Method.Method, request.RequestUri!.AbsolutePath) switch
+            {
+                ("POST", "/write") => "http",
+                ("GET", "/check") => "available",
+                _ => throw new AssertFailedException("Unexpected request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        });
+        internal HttpClient HttpClient => _session.HttpCore.HttpClient;
         internal WebsocketCore Socket { get; }
         internal int WebSocketCalls { get; private set; }
 
-        internal RoutingFixture(TiebaTransportMode mode, ControlledWebSocketConnection connection)
+        internal RoutingFixture(TiebaTransportMode mode, ControlledWebSocketConnection connection,
+            bool borrowHttpClient = false)
         {
             var options = new TiebaOptions { TransportMode = mode };
             Socket = new WebsocketCore(null, new(), new(), connection, TiebaWebSocketOptions.Default, connection);
-            _session = new TiebaClientSession(options, new HttpCore(options, new HttpClient(Http), ownsHttpClient: true),
-                Socket);
+            var http = new HttpCore(options, new HttpClient(Http), ownsHttpClient: !borrowHttpClient);
+            _session = new TiebaClientSession(options, http, Socket);
         }
 
         internal Task<string> ExecuteAsync(CancellationToken caller)
