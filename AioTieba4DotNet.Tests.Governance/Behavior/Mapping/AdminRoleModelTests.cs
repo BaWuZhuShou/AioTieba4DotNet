@@ -79,34 +79,44 @@ public sealed class AdminRoleModelTests
     [TestMethod]
     public void TeamGroupsKnownRolesInDisplayOrderWithoutDeduplicatingSharedUsers()
     {
-        var admins = Member("吧主", 1);
+        var admins = Member("吧主", 11);
         admins.RoleInfo.Add(new Role.Types.BawuRoleInfoPub
         {
             UserId = 2, UserName = "甲", NameShow = "昵称", Portrait = "tb.2", UserLevel = 15
+        });
+        var managers = new Role { RoleName = "小吧主" };
+        managers.RoleInfo.Add(new Role.Types.BawuRoleInfoPub
+        {
+            UserId = 2, UserName = "乙", NameShow = "小乙", Portrait = "tb.22", UserLevel = 8
         });
         var team = new Team
         {
             BawuTeamList =
             {
-                Member("图片小编", 4), Member("语音小编", 3), Member("视频小编", 5),
+                Member("图片小编", 4), Member("语音小编", 13), Member("视频小编", 5),
                 Member("广播小编", 6), Member("吧刊小编", 8), Member("吧刊主编", 7),
                 Member("第四吧主", 10), Member("职业吧主", 9), Member("未知角色", 99),
-                Member("小吧主", 2), admins
+                managers, admins
             }
         };
 
         var info = ReadTeam(new GetBawuInfoResIdl.Types.DataRes { BawuTeamInfo = team });
 
-        long[] ordered = [1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        long[] ordered = [11, 2, 2, 13, 4, 5, 6, 7, 8, 9, 10];
         CollectionAssert.AreEqual(ordered, info.All.Select(user => user.UserId).ToArray());
         Assert.HasCount(2, info.Admins);
-        Assert.AreEqual(1L, info.Admins[0].UserId);
+        Assert.AreEqual(11L, info.Admins[0].UserId);
         Assert.AreEqual("成员", info.Admins[0].ShowName);
-        var shared = info.Admins[1];
-        Assert.AreEqual((2L, "甲", "昵称", "昵称", "tb.2", 15),
-            (shared.UserId, shared.LogName, shared.NickName, shared.ShowName, shared.Portrait, shared.Level));
-        Assert.AreEqual(2L, info.Managers.Single().UserId);
-        Assert.AreEqual(3L, info.VoiceEditors.Single().UserId);
+        var admin = (2L, "甲", "昵称", "tb.2", 15);
+        var manager = (2L, "乙", "小乙", "tb.22", 8);
+        Assert.AreEqual(admin, Profile(info.Admins[1]));
+        Assert.AreEqual(manager, Profile(info.Managers.Single()));
+        Assert.AreEqual(admin, Profile(info.All[1]));
+        Assert.AreEqual(manager, Profile(info.All[2]));
+        Assert.AreEqual("甲", info.Admins[1].LogName);
+        Assert.AreEqual("昵称", info.Admins[1].NickName);
+        Assert.AreEqual("昵称", info.Admins[1].ShowName);
+        Assert.AreEqual(13L, info.VoiceEditors.Single().UserId);
         Assert.AreEqual(4L, info.ImageEditors.Single().UserId);
         Assert.AreEqual(5L, info.VideoEditors.Single().UserId);
         Assert.AreEqual(6L, info.BroadcastEditors.Single().UserId);
@@ -114,6 +124,9 @@ public sealed class AdminRoleModelTests
         Assert.AreEqual(8L, info.JournalEditors.Single().UserId);
         Assert.AreEqual(9L, info.ProfessAdmins.Single().UserId);
         Assert.AreEqual(10L, info.FourthAdmins.Single().UserId);
+
+        static (long, string, string, string, int) Profile(BawuUser user) =>
+            (user.UserId, user.UserName, user.NickNameNew, user.Portrait, user.Level);
 
         static Role Member(string role, long id) => new()
         {

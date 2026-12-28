@@ -307,6 +307,25 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
+    public async Task PushReaderCancellationLeavesRequestPendingUntilClose()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+
+        await exchange.CancelPushAsync();
+        Assert.IsFalse(exchange.Request.IsCompleted);
+        Assert.IsFalse(exchange.Connection.ReceiveToken.IsCancellationRequested);
+        Assert.AreEqual(0, exchange.Connection.CloseCount);
+        Assert.AreEqual(0, exchange.Connection.DisposeCount);
+
+        exchange.Connection.Close.SetResult();
+        await exchange.Engine.CloseAsync().WaitAsync(exchange.Deadline);
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
     public async Task GracefulCloseEndsPendingRequestsAndDrainsPush()
     {
         await using var exchange = new PendingExchange();
@@ -747,6 +766,14 @@ public sealed class WebSocketShutdownTests
             _caller.Cancel();
             var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => Request.WaitAsync(Deadline));
             Assert.AreEqual(_caller.Token, canceled.CancellationToken);
+        }
+
+        internal async Task CancelPushAsync()
+        {
+            _pushCaller.Cancel();
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => Push.WaitAsync(Timeout));
+            Assert.AreEqual(_pushCaller.Token, canceled.CancellationToken);
+            Assert.IsTrue(Push.IsCanceled);
         }
 
         public async ValueTask DisposeAsync()

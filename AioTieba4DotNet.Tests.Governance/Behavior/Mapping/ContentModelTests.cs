@@ -82,13 +82,15 @@ public sealed class ContentModelTests
     }
 
     [TestMethod]
-    [DataRow("0123456789abcdef0123456789abcdef.jpg", "0123456789abcdef0123456789abcdef")]
-    [DataRow("0123456789abcdef0123456789abcde.jpg", "")]
-    [DataRow("0123456789ABCDEF0123456789ABCDEF.jpg", "")]
-    public void InlineAndAttachedImagesUseTheSmallUrlForHashAndExport(string file, string expectedHash)
+    [DataRow("0123456789abcdef0123456789abcdef.jpg", "0123456789abcdef0123456789abcdef",
+        "fedcba9876543210fedcba9876543210.jpg", "fedcba9876543210fedcba9876543210")]
+    [DataRow("0123456789abcdef0123456789abcde.jpg", "", "fedcba9876543210fedcba987654321.jpg", "")]
+    [DataRow("0123456789ABCDEF0123456789ABCDEF.jpg", "", "FEDCBA9876543210FEDCBA9876543210.jpg", "")]
+    public void InlineAndAttachedImagesUseTheSmallUrlForHashAndExport(string inlineFile, string inlineHash,
+        string attachedFile, string attachedHash)
     {
-        var inline = "https://a.test/" + file;
-        var attached = "https://b.test/" + file;
+        var inline = "https://a.test/" + inlineFile;
+        var attached = "https://b.test/" + attachedFile;
         var input = new PostInfoList
         {
             FirstPostContent =
@@ -107,18 +109,19 @@ public sealed class ContentModelTests
         var content = ContentMapper.FromTbData(PostInfoList.Parser.ParseFrom(input.ToByteArray()));
 
         Assert.HasCount(2, content.Images);
+        Assert.HasCount(2, content.Frags);
         Assert.AreSame(content.Frags[0], content.Images[0]);
         Assert.AreSame(content.Frags[1], content.Images[1]);
-        Assert.AreEqual(expectedHash, content.Images[0].Hash);
-        Assert.AreEqual(expectedHash, content.Images[1].Hash);
+        Assert.AreEqual(inlineHash, content.Images[0].Hash);
+        Assert.AreEqual(attachedHash, content.Images[1].Hash);
         AssertExport(content.Images[0], ("type", "3"), ("src", inline), ("origin_src", "original"),
             ("show_width", 32), ("show_height", 48));
         AssertExport(content.Images[1], ("type", "3"), ("src", attached), ("origin_src", "full"),
             ("show_width", 72), ("show_height", 96));
         var pair = $"FragImage Src: {inline}, BigSrc: big, OriginSrc: original, OriginSize: 910, " +
-                   $"ShowWidth: 32, ShowHeight: 48, Hash: {expectedHash}, " +
+                   $"ShowWidth: 32, ShowHeight: 48, Hash: {inlineHash}, " +
                    $"FragImage Src: {attached}, BigSrc: large, OriginSrc: full, OriginSize: 812, " +
-                   $"ShowWidth: 72, ShowHeight: 96, Hash: {expectedHash}";
+                   $"ShowWidth: 72, ShowHeight: 96, Hash: {attachedHash}";
         Assert.AreEqual($"Text: , Images: [{pair}], Frags: [{pair}]", content.ToString());
     }
 

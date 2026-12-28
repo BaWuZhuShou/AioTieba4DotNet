@@ -89,6 +89,8 @@ public sealed class UserInputTests
         Assert.IsNotNull(user);
         Assert.AreEqual(59L, user.UserId);
         Assert.AreEqual("账号", user.LogName);
+        Assert.AreEqual("昵称", user.NickNameNew);
+        Assert.IsEmpty(user.NickNameOld);
         Assert.AreEqual("昵称", user.ShowName);
         Assert.AreEqual("face", user.Portrait);
         Assert.AreEqual("签名", user.Sign);
