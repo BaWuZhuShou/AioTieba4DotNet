@@ -134,7 +134,6 @@ public sealed class SharedModelTests
         var renamed = new UserInfo { UserId = 42, UserName = "新" };
         var author = new UserInfoT { UserId = 42 };
 
-        Assert.IsTrue(user.Equals(user));
         Assert.IsFalse(user.Equals(null));
         Assert.AreEqual(user, renamed);
         Assert.AreEqual(42, user.GetHashCode());
@@ -142,7 +141,11 @@ public sealed class SharedModelTests
         Assert.AreNotEqual(user, new UserInfo { UserId = 43 });
         Assert.AreNotEqual(user, author);
         Assert.AreNotEqual(author, user);
-        Assert.HasCount(2, new HashSet<UserInfo> { user, renamed, author });
+        var users = new HashSet<UserInfo> { user, renamed, author };
+        Assert.HasCount(2, users);
+        Assert.IsTrue(users.TryGetValue(renamed, out var storedUser));
+        Assert.AreSame(user, storedUser);
+        Assert.IsTrue(user.Equals(storedUser));
     }
 
     [TestMethod]
