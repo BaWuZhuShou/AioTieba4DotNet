@@ -43,7 +43,7 @@ dotnet restore AioTieba4DotNet.sln --locked-mode
 dotnet test "$G" -c Release --no-restore
 ```
 
-主会话将已核对的实际变更和本项复选框所在计划存入 Bash 数组 `files`，使用每项末尾的 `subject`。提交前检查差异和文件归属。
+主会话核对变更、测试结果和文件归属后，将本项实际变更的路径存入 Bash 数组 `files`，使用每项末尾的 `subject` 创建本地提交。独立审查按提交区间进行，修正另作提交并复审。审查通过后才完成该项，阶段末统一更新计划勾选和实测记录。
 
 ```bash
 git add -- "${files[@]}" && git diff --cached --check -- "${files[@]}" &&
@@ -54,7 +54,7 @@ git commit -m "$subject" -- "${files[@]}" && git status --porcelain -uall
 
 **Files:**
 - 核对或修改 `AioTieba4DotNet/Protocols/Messages/MessagesProtocol.cs`、`AioTieba4DotNet/Modules/MessagesModule.cs`、`AioTieba4DotNet/Api/InitWebSocket/InitWebSocket.cs`、`AioTieba4DotNet/Api/GetAts/GetAts.cs`、`AioTieba4DotNet/Api/GetGroupMsg/GetGroupMsg.cs`、`AioTieba4DotNet/Api/GetReplys/GetReplys.cs`、`AioTieba4DotNet/Api/ApiResponseValidator.cs`。
-- 新增或修改 `AioTieba4DotNet.Tests.Governance/Behavior/Messages/MessageRequestTests.cs`、`AioTieba4DotNet.Tests.Governance/Behavior/Messages/MessageTestWebSocket.cs`。
+- 新增或修改 `AioTieba4DotNet.Tests.Governance/Behavior/Messages/MessageRequestTests.cs`、`AioTieba4DotNet.Tests.Governance/Behavior/Messages/MessageTestWebSocket.cs`（阶段整审后移至 `Support/QueuedWebSocket.cs`）。
 
 **Interfaces:**
 - Consumes: `Task<WsMsgGroups> GetGroupMessagesAsync(IReadOnlyList<long> groupIds, int getType, CancellationToken cancellationToken = default)`，`JObject ParseJsonBody(string body, string codeField = "error_code", string msgField = "error_msg")`。
@@ -74,7 +74,7 @@ Assert.AreEqual(1, sent);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐消息读取和初始化请求的离线契约'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 补齐消息读取和初始化请求的离线契约'`
 
 ### Task 2: 贴吧关系与接口缺省行为
 
@@ -99,7 +99,7 @@ Assert.AreEqual(2, lookupsAfterFailureAndRetry);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证贴吧关系请求及缺省接口的拒绝行为'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 验证贴吧关系请求及缺省接口的拒绝行为'`
 
 ### Task 3: 贴吧查询、图像与列表
 
@@ -125,7 +125,7 @@ Assert.AreEqual("17", form["fid"]);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖贴吧搜索排行和列表请求'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖贴吧搜索排行和列表请求'`
 
 ### Task 4: 用户资料、登录与会话
 
@@ -151,7 +151,7 @@ Assert.AreEqual(previousTbs, account.Tbs);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证用户资料与登录状态的端到端请求'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 验证用户资料与登录状态的端到端请求'`
 
 ### Task 5: 关系、名单与用户内容
 
@@ -177,7 +177,7 @@ Assert.AreEqual("utf-8", query["ie"]);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖用户关系和内容列表的请求边界'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖用户关系和内容列表的请求边界'`
 
 ### Task 6: 发回复与互动
 
@@ -204,7 +204,7 @@ Assert.AreEqual("2", commentForm["obj_type"]);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 锁定回复和互动的打包与单次发送行为'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 锁定回复和互动的打包与单次发送行为'`
 
 ### Task 7: 主题管理、恢复与分区
 
@@ -229,7 +229,7 @@ Assert.AreEqual("1", threadQuery["sub_type"]);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐主题管理恢复和分区查询路径'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 补齐主题管理恢复和分区查询路径'`
 
 ### Task 8: 吧务与日志
 
@@ -255,7 +255,7 @@ Assert.AreEqual(0, writesAfterAuthFailure);
 
 - [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证吧务操作和日志筛选的请求契约'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 验证吧务操作和日志筛选的请求契约'`
 
 ## 阶段实测
 
@@ -275,10 +275,10 @@ Assert.AreEqual(0, writesAfterAuthFailure);
 ### 用例和反例
 
 - 消息用例直接解析出站 protobuf。两个群只给一个游标时保留首个值，第二个补零。响应带错误时不推进游标，也不重复初始化。默认吧群发送器在取完资料后收到个人取消，仍先报告缺少 `selfInfo`，连接跟踪只见测试宿主的本机回环。第二阶段移交的默认转发行已命中。
-- 贴吧协议的 22 个默认方法都要在调用时同步拒绝。把一个方法换成返回已失败的任务即可使测试失败。另核对失败不写身份缓存、已解析的 ID 不因后续写入被拒绝而丢失、查询编码、图片 HTTP 错误优先级及响应释放。五处 multipart 读取归入 [MultipartProtobuf](../../../AioTieba4DotNet.Tests.Governance/Support/MultipartProtobuf.cs)，各业务用例独立断言命令和字段。旧测试未检出错误起始边界，新夹具对错误起始边界、结束边界、分隔符和空负载四组反例各检出 37 项，恢复后 178/178 通过。
+- 贴吧协议的 22 个默认方法都要在调用时同步拒绝。把一个方法换成返回已失败的任务即可使测试失败。另核对失败不写身份缓存、已解析的 ID 不因后续写入被拒绝而丢失、查询编码、图片 HTTP 错误优先级及响应释放。任务 3 将当时的五处 multipart 读取归入 [MultipartProtobuf](../../../AioTieba4DotNet.Tests.Governance/Support/MultipartProtobuf.cs)，各业务用例独立断言字段。最初三处同时核对命令号，阶段整审后补齐另两处。旧测试未检出错误起始边界，新夹具对错误起始边界、结束边界、分隔符和空负载四组反例各检出 37 项，恢复后 178/178 通过。
 - 登录成功后才发布新 TBS。服务拒绝、解析失败或校验失败时，账号、会话和公开读取都保留旧值。用户关系组核查两套名单错误码优先级、独立权限和操作次数。用户回复和主题使用同一个命令号，测试分别解析字段、版本、分页和返回对象。公开用户回复仍只走 HTTP，底层独立的 WebSocket 请求单独验证。
 - 发回复区分预热失败与业务拒绝。HTTP 和 WebSocket 下，若服务错误与验证提示同时出现，服务错误优先，业务写入不重发。主题、帖子和评论分别检查赞、撤赞、踩、撤踩。恢复用例核对查询类型、目标、掩码、分页和可选用户编号，分区用例区分连接不可用与服务拒绝。登录失败时管理写入不查吧名、不发业务请求。
-- 吧务读写和日志测试区分角色、权限组合、名单操作、封禁天数与申诉顺序。两类日志分别核对操作人或目标用户、UTF-8 查询、分页、开始时间和可选结束时间。故意在登录失败后多发一次，或在服务拒绝后重复写入，两种改动都能被测试检出。
+- 吧务读写和日志测试区分角色、权限组合、名单操作、封禁天数与申诉顺序。两类日志分别核对操作人或目标用户、UTF-8 查询、分页、开始时间和可选结束时间。故意在空账号被本地认证拒绝后多发一次，或在服务拒绝后重复写入，两种改动都能被测试检出。
 
 ### 兼容行为与后续修复条件
 
@@ -291,3 +291,11 @@ Assert.AreEqual(0, writesAfterAuthFailure);
 本阶段只改测试。对比第二阶段整审后的 `3b90c97`，全仓分母不变，多命中 2,378 行、641 个分支。其中 `Api`、`Protocols` 和 `Modules` 的 121 个文件从 1,957/3,583 行、323/630 分支提升至 3,583/3,583 行、630/630 分支。业务用例还使映射与模型多命中 752 行、334 个分支。
 
 正式报告复核 40/40，PDB、XML 与 JSON 同为 361 个来源文件，编译器生成的记录复制构造器仍是唯一未单列起点。XML 行明细省略的 22 个分支按同轮 JSON 复核。逐项比对八次采集时的源码输入摘要和对应提交，未见差异。**全仓仍失败，退出 1**。未命中的 367 行、537 分支分布在映射与模型的 110 个文件中，移交第四阶段。
+
+## 阶段整审修正
+
+整审发现，贴吧复用了消息组的队列替身，用户和吧务复用了主题组的记录器。提交 `b89365c` 把跨组使用的 [WebSocket 队列](../../../AioTieba4DotNet.Tests.Governance/Support/QueuedWebSocket.cs)和[传输记录器](../../../AioTieba4DotNet.Tests.Governance/Support/TransportFixtures.cs)移入 `Support`。前者核对命令顺序，后者保存请求副本并统计调用次数。主题专用响应仍归主题组。发回复和主题管理共用[空缓存模块构造](../../../AioTieba4DotNet.Tests.Governance/Behavior/Threads/ThreadTestFixture.cs)，读取用例仍预填吧名缓存。
+
+在隔离副本里分别改错等级查询的 `301005` 和吧详情查询的 `303021`，把资料映射提前到服务错误检查之前，裁剪回复昵称的首尾空格，再让恢复指定回复时丢失隐藏标志。原筛选 14 项均未检出。补强后 18 项中 6 项按预期失败，其中昵称在 HTTP 和 WebSocket 各检出一次。恢复后 18/18 通过。迁移夹具前后同组 454 项均通过。吧务读取的权限位 2 和 4 仍需在[第四阶段任务 5](./2026-12-28-v3-mapping-coverage.md)单独验证。
+
+Debug 和 Release 解决方案各通过 921 项离线测试，89 项在线用例均因未启用而跳过。完整连接跟踪只见本机回环。三个时区的用户、主题和吧务用例各通过 261 项，独立的 .NET 10 宿主通过 745 项。维护分析仍为 406 条既有诊断。报告验证 40/40，679 个构建输入摘要与提交一致。行和分支的所有位置及命中状态与任务 8 相同。用 `3b90c97` 的库和生成器搭配本次测试独立构建，复现相同结果。**全仓门槛仍失败，退出 1**。

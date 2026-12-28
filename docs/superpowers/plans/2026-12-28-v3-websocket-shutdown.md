@@ -43,7 +43,7 @@ dotnet restore AioTieba4DotNet.sln --locked-mode
 dotnet test "$G" -c Release --no-restore
 ```
 
-主会话将已核对的实际变更和本项复选框所在计划存入 Bash 数组 `files`，使用每项末尾的 `subject`。提交前检查差异和文件归属。
+主会话核对变更、测试结果和文件归属后，将本项实际变更的路径存入 Bash 数组 `files`，使用每项末尾的 `subject` 创建本地提交。独立审查按提交区间进行，修正另作提交并复审。审查通过后才完成该项，阶段末统一更新计划勾选和实测记录。
 
 ```bash
 git add -- "${files[@]}" && git diff --cached --check -- "${files[@]}" &&
@@ -75,7 +75,7 @@ Assert.AreEqual(1, connection.DisposeCount);
 
 - [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: 正常关闭 WebSocket 时结束所有未决请求'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='fix: 正常关闭 WebSocket 时结束所有未决请求'`
 
 ### Task 2: 关闭被取消时仍完成终结
 
@@ -103,7 +103,7 @@ Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
 
 - [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: WebSocket 关闭被取消时完成清理并保留原令牌'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='fix: WebSocket 关闭被取消时完成清理并保留原令牌'`
 
 ### Task 3: 关闭竞争和新旧连接隔离
 
@@ -129,7 +129,7 @@ Assert.AreEqual(0, replacement.DisposeCount);
 
 - [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: 统一 WebSocket 关闭所有权并隔离新旧连接'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='fix: 统一 WebSocket 关闭所有权并隔离新旧连接'`
 
 ### Task 4: 验证调度不重放并更新关闭台账
 
@@ -155,7 +155,7 @@ Assert.AreEqual(0, http.SendCount);
 
 - [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证关闭后不重放并更新生命周期对齐记录'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 验证关闭后不重放并更新生命周期对齐记录'`
 
 ## 阶段实测
 
