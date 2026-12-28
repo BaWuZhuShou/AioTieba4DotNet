@@ -427,15 +427,9 @@ internal sealed class TiebaWebSocketEngine(
         combinedFailure = CombineFailures(combinedFailure, listenFailure);
         combinedFailure = CombineFailures(combinedFailure, heartbeatFailure);
 
-        if (combinedFailure == null)
-        {
-            connection.Router.Complete();
-        }
-        else
-        {
-            connection.Router.FailPending(combinedFailure);
-            connection.Router.Complete(combinedFailure);
-        }
+        connection.Router.FailPending(combinedFailure ?? new TiebaWebSocketConnectionLostException(
+            "The WebSocket connection closed before pending requests completed."));
+        connection.Router.Complete(combinedFailure);
 
         connection.Dispose();
 

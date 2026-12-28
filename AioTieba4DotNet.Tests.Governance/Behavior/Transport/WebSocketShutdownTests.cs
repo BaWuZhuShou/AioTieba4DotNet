@@ -96,6 +96,15 @@ public sealed class WebSocketShutdownTests
         await using var exchange = new PendingExchange(holdBackgroundTasks: true);
         await exchange.WaitUntilReadyAsync();
         var connection = exchange.Connection;
+        var secondRequest = exchange.Engine.SendAsync(43, [2], cancellationToken: exchange.Deadline);
+        using var independentCaller = new CancellationTokenSource();
+        var canceledRequest = exchange.Engine.SendAsync(44, [3], cancellationToken: independentCaller.Token);
+        Assert.AreEqual(3, connection.SendCount);
+        independentCaller.Cancel();
+        var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            canceledRequest.WaitAsync(exchange.Deadline));
+        Assert.AreEqual(independentCaller.Token, canceled.CancellationToken);
+
         connection.Close.SetResult();
         using var watchdog = exchange.Deadline.Register(() =>
         {
@@ -109,12 +118,21 @@ public sealed class WebSocketShutdownTests
         Assert.AreEqual(0, connection.DisposeCount);
         connection.Receive.SetCanceled();
         Assert.IsFalse(closing.IsCompleted);
+        Assert.IsFalse(exchange.Request.IsCompleted);
+        Assert.IsFalse(secondRequest.IsCompleted);
+        Assert.IsFalse(exchange.Push.IsCompleted);
         connection.Heartbeat.SetCanceled();
         await closing.WaitAsync(exchange.Deadline);
 
         Assert.AreEqual(1, connection.DisposeCount);
         Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
-        await exchange.CancelRequestAsync();
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            secondRequest.WaitAsync(exchange.Deadline));
+        Assert.IsTrue(canceledRequest.IsCanceled);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(3, connection.SendCount);
     }
 
     [TestMethod]
@@ -154,7 +172,7 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
-    public async Task GracefulCloseCurrentlyEndsPushButLeavesSentRequestPending()
+    public async Task GracefulCloseEndsPendingRequestsAndDrainsPush()
     {
         await using var exchange = new PendingExchange();
         await exchange.WaitUntilReadyAsync();
@@ -166,6 +184,8 @@ public sealed class WebSocketShutdownTests
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             exchange.Engine.SendAsync(42, [], cancellationToken: exchange.Deadline));
         Assert.AreEqual(2, connection.CreateCount);
+        Assert.IsFalse(exchange.Request.IsCompleted);
+        Assert.IsFalse(exchange.Push.IsCompleted);
         connection.Close.SetResult();
         await closing.WaitAsync(exchange.Deadline);
 
@@ -173,8 +193,40 @@ public sealed class WebSocketShutdownTests
         Assert.AreEqual(1, connection.DisposeCount);
         Assert.AreEqual(1, connection.SendCount);
         Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
-        Assert.IsFalse(exchange.Request.IsCompleted);
-        await exchange.CancelRequestAsync();
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+    }
+
+    [TestMethod]
+    public async Task GracefulClosePreservesBufferedPushesInOrder()
+    {
+        using var deadline = new CancellationTokenSource(Timeout);
+        var codec = new TiebaWebSocketFrameCodec();
+        var connection = new ControlledWebSocketConnection(
+            codec.Pack([10], 70, 0, null), codec.Pack([20], 71, 0, null), codec.Pack([30], 72, 0, null));
+        using var engine = new TiebaWebSocketEngine(() => null, codec, new(), connection,
+            TiebaWebSocketOptions.Default, connection);
+        await using var reader = engine.ListenAsync(deadline.Token).GetAsyncEnumerator();
+
+        Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(deadline.Token));
+        Assert.AreEqual(70, reader.Current.Cmd);
+        // 再次等待读取底层帧时，后两个推送已进入路由器，应用尚未读取。
+        await connection.Receiving.Task.WaitAsync(deadline.Token);
+        var request = engine.SendAsync(42, [1], cancellationToken: deadline.Token);
+        Assert.AreEqual(1, connection.SendCount);
+        Assert.IsFalse(request.IsCompleted);
+        connection.Close.SetResult();
+        await engine.CloseAsync().WaitAsync(deadline.Token);
+
+        Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(deadline.Token));
+        Assert.AreEqual(71, reader.Current.Cmd);
+        CollectionAssert.AreEqual(new byte[] { 20 }, reader.Current.Payload.Data.ToByteArray());
+        Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(deadline.Token));
+        Assert.AreEqual(72, reader.Current.Cmd);
+        CollectionAssert.AreEqual(new byte[] { 30 }, reader.Current.Payload.Data.ToByteArray());
+        Assert.IsFalse(await reader.MoveNextAsync().AsTask().WaitAsync(deadline.Token));
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => request.WaitAsync(deadline.Token));
+        Assert.AreEqual(1, connection.DisposeCount);
     }
 
     [TestMethod]

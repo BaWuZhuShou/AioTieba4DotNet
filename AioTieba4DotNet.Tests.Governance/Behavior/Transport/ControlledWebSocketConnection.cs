@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,10 +8,11 @@ using AioTieba4DotNet.Transport.WebSockets;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Transport;
 
-internal sealed class ControlledWebSocketConnection : ITiebaWebSocketConnection, ITiebaWebSocketConnectionFactory,
-    ITiebaWebSocketDelayStrategy
+internal sealed class ControlledWebSocketConnection(params byte[][] initialFrames)
+    : ITiebaWebSocketConnection, ITiebaWebSocketConnectionFactory, ITiebaWebSocketDelayStrategy
 {
     private const TaskCreationOptions Options = TaskCreationOptions.RunContinuationsAsynchronously;
+    private readonly Queue<byte[]> _frames = new(initialFrames);
     private int _createCount;
     private int _sendCount;
     private int _closeCount;
@@ -55,6 +57,8 @@ internal sealed class ControlledWebSocketConnection : ITiebaWebSocketConnection,
 
     public Task<byte[]?> ReceiveAsync(CancellationToken cancellationToken)
     {
+        if (_frames.TryDequeue(out var frame)) return Task.FromResult<byte[]?>(frame);
+
         Receiving.TrySetResult();
         return HoldBackgroundTasks ? Receive.Task : Receive.Task.WaitAsync(cancellationToken);
     }
