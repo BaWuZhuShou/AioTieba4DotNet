@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Transport.Http;
@@ -20,18 +21,34 @@ public sealed class HttpExecutionPolicyTests
     private static readonly Uri Target = new("https://fixture.invalid/read");
 
     [TestMethod]
-    public async Task PreCanceledCallDoesNotCreateOrSendARequest()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PreCanceledCallDoesNotCreateOrSendARequest(bool useDefaults)
     {
         using var caller = new CancellationTokenSource();
         caller.Cancel();
-        var handler = new ControlledHttpHandler((_, _) => throw new AssertFailedException());
+        var requests = 0;
+        var handler = new ControlledHttpHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted)));
         using var client = new HttpClient(handler);
-        var error = await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            TiebaHttpExecutionPolicy.Default.SendAsync(client, _ => throw new AssertFailedException(),
-                true, TiebaHttpRequestKind.WebGet, caller.Token));
+        var policy = useDefaults
+            ? TiebaHttpExecutionPolicy.Default
+            : new TiebaHttpExecutionPolicy(Timeout.InfiniteTimeSpan, 1);
+        Task<HttpResponseMessage> ReadAsync(CancellationToken token) => policy.SendAsync(client, _ =>
+        {
+            requests++;
+            return Task.FromResult(new HttpRequestMessage(HttpMethod.Get, Target));
+        }, true, TiebaHttpRequestKind.WebGet, token);
 
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => ReadAsync(caller.Token));
         Assert.AreEqual(caller.Token, error.CancellationToken);
+        Assert.AreEqual(0, requests);
         Assert.AreEqual(0, handler.SendCount);
+
+        using var next = await ReadAsync(CancellationToken.None);
+        Assert.AreEqual(HttpStatusCode.Accepted, next.StatusCode);
+        Assert.AreEqual(1, requests);
+        Assert.AreEqual(1, handler.SendCount);
     }
 
     [TestMethod]
@@ -81,7 +98,7 @@ public sealed class HttpExecutionPolicyTests
     }
 
     [TestMethod]
-    public async Task InvalidRequestCannotBeRetried()
+    public async Task InvalidOperationIsNeverRetried()
     {
         var failure = new InvalidOperationException("invalid request");
         var reads = new ControlledHttpHandler((_, _) => throw failure);
@@ -91,6 +108,87 @@ public sealed class HttpExecutionPolicyTests
         var error = await Assert.ThrowsExactlyAsync<TiebaTransportException>(() => core.SendWebGetAsync(Target, []));
         Assert.AreSame(failure, error.InnerException);
         Assert.AreEqual(1, reads.SendCount);
+    }
+
+    [TestMethod]
+    public async Task FactoryFailureUsesOnlyTheCurrentCallsLastRequestUri()
+    {
+        var attempts = 0;
+        var failure = new InvalidOperationException("request construction failed");
+        var handler = new ControlledHttpHandler((_, _) => throw new IOException("retry this read"));
+        using var client = new HttpClient(handler);
+        using var core = new HttpCore(new TiebaHttpExecutionPolicy(Timeout.InfiniteTimeSpan, 2), client);
+
+        var retryError = await Assert.ThrowsExactlyAsync<TiebaTransportException>(() => core.SendAsync(() =>
+        {
+            attempts++;
+            if (attempts == 1) return new HttpRequestMessage(HttpMethod.Get, Target);
+            throw failure;
+        }, allowRetry: true));
+
+        Assert.AreSame(failure, retryError.InnerException);
+        Assert.AreEqual("HTTP Custom request to 'https://fixture.invalid/read' failed.", retryError.Message);
+        Assert.AreEqual(2, attempts);
+
+        var nextError = await Assert.ThrowsExactlyAsync<TiebaTransportException>(() => core.SendAsync(() =>
+        {
+            attempts++;
+            throw failure;
+        }, allowRetry: true));
+        Assert.AreSame(failure, nextError.InnerException);
+        Assert.AreEqual("HTTP Custom request to '<unknown-uri>' failed.", nextError.Message);
+        Assert.AreEqual(3, attempts);
+        Assert.AreEqual(1, handler.SendCount);
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public async Task EmptyAttemptRangeDoesNotConstructOrSendRequests(int retries)
+    {
+        var timeoutSources = 0;
+        var requests = 0;
+        var policy = new TiebaHttpExecutionPolicy(Timeout.InfiniteTimeSpan, retries, (_, _) =>
+        {
+            timeoutSources++;
+            return null;
+        });
+        var handler = new ControlledHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage()));
+        using var client = new HttpClient(handler);
+
+        Task<HttpResponseMessage> SendAsync() => policy.SendAsync(client, _ =>
+        {
+            requests++;
+            return Task.FromResult(new HttpRequestMessage(HttpMethod.Get, Target));
+        }, true, TiebaHttpRequestKind.WebGet);
+
+#if !DEBUG
+        if (retries == int.MaxValue)
+        {
+            await Assert.ThrowsExactlyAsync<OverflowException>(SendAsync);
+            Assert.AreEqual(0, timeoutSources);
+        }
+        else
+#endif
+        {
+            var error = await Assert.ThrowsExactlyAsync<TiebaTransportException>(SendAsync);
+            Assert.AreEqual("HTTP WebGet request to '<unknown-uri>' failed.", error.Message);
+            Assert.IsNull(error.InnerException);
+            Assert.AreEqual(1, timeoutSources);
+        }
+
+        Assert.AreEqual(0, requests);
+        Assert.AreEqual(0, handler.SendCount);
+    }
+
+    [TestMethod]
+    public void PublicClientRejectsNegativeReadRetries()
+    {
+        var error = Assert.ThrowsExactly<TiebaConfigurationException>(() =>
+        {
+            using var client = new TiebaClient(new TiebaOptions { MaxReadRetryAttempts = -1 });
+        });
+        Assert.AreEqual("MaxReadRetryAttempts must be greater than or equal to 0.", error.Message);
     }
 
     [TestMethod]

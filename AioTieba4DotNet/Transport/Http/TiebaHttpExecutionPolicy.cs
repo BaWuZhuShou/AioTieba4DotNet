@@ -63,7 +63,7 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
             {
                 const bool timedOut = false;
 
-                if (ShouldRetry(exception, attempt, totalAttempts, timedOut, cancellationToken))
+                if (ShouldRetry(attempt, totalAttempts, timedOut, cancellationToken))
                 {
                     lastException = exception;
                     lastAttemptTimedOut = timedOut;
@@ -77,7 +77,7 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
             {
                 const bool timedOut = false;
 
-                if (ShouldRetry(exception, attempt, totalAttempts, timedOut, cancellationToken))
+                if (ShouldRetry(attempt, totalAttempts, timedOut, cancellationToken))
                 {
                     lastException = exception;
                     lastAttemptTimedOut = timedOut;
@@ -89,23 +89,14 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
             }
             catch (InvalidOperationException exception)
             {
-                const bool timedOut = false;
-
-                if (ShouldRetry(exception, attempt, totalAttempts, timedOut, cancellationToken))
-                {
-                    lastException = exception;
-                    lastAttemptTimedOut = timedOut;
-                    continue;
-                }
-
-                throw TiebaHttpErrorNormalizer.Normalize(exception, requestKind, lastRequestUri, timedOut,
+                throw TiebaHttpErrorNormalizer.Normalize(exception, requestKind, lastRequestUri, timedOut: false,
                     cancellationToken);
             }
             catch (OperationCanceledException exception)
             {
                 var timedOut = !cancellationToken.IsCancellationRequested && timeoutSource is { IsCancellationRequested: true };
 
-                if (ShouldRetry(exception, attempt, totalAttempts, timedOut, cancellationToken))
+                if (ShouldRetry(attempt, totalAttempts, timedOut, cancellationToken))
                 {
                     lastException = exception;
                     lastAttemptTimedOut = timedOut;
@@ -121,12 +112,10 @@ internal sealed class TiebaHttpExecutionPolicy(TimeSpan requestTimeout, int maxR
             cancellationToken);
     }
 
-    private static bool ShouldRetry(Exception exception, int attempt, int totalAttempts, bool timedOut,
+    private static bool ShouldRetry(int attempt, int totalAttempts, bool timedOut,
         CancellationToken cancellationToken)
     {
-        if (attempt >= totalAttempts || cancellationToken.IsCancellationRequested || timedOut) return false;
-        return exception is HttpRequestException or IOException ||
-               exception is OperationCanceledException;
+        return attempt < totalAttempts && !cancellationToken.IsCancellationRequested && !timedOut;
     }
 
     private static CancellationTokenSource? CreateTimeoutSource(TimeSpan requestTimeout, CancellationToken cancellationToken)
