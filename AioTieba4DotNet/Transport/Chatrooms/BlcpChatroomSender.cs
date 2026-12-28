@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Security;
-using System.Net.Sockets;
-using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using AioTieba4DotNet.Models.Shared;
@@ -12,10 +10,8 @@ using Newtonsoft.Json.Linq;
 
 namespace AioTieba4DotNet.Transport.Chatrooms;
 
-internal sealed class BlcpChatroomSender
+internal sealed class BlcpChatroomSender(ChatroomConnectionOptions options)
 {
-    private const string BlcpHost = "common.lcs.baidu.com";
-    private const int BlcpPort = 443;
     internal const int ChatAppId = 10773430;
     internal const int ChatSdkVersion = 11250036;
     private const string ChatVersion = "12.68.1.0";
@@ -28,6 +24,10 @@ internal sealed class BlcpChatroomSender
 
     private static readonly Uri LcmTokenEndpoint =
         new UriBuilder("https", LcmTokenHost, 443, "/rest/5.0/generate_lcm_token").Uri;
+
+    public BlcpChatroomSender() : this(ChatroomConnectionOptions.Default)
+    {
+    }
 
     public async Task<bool> SendMessageAsync(ChatroomSendRequest request, CancellationToken cancellationToken)
     {
@@ -44,12 +44,11 @@ internal sealed class BlcpChatroomSender
             throw TiebaSessionAuthPolicy.CreateMissingSessionStateException(nameof(SendMessageAsync),
                 nameof(Account.SampleId));
 
-        using var tcpClient = new TcpClient(AddressFamily.InterNetwork);
-        await tcpClient.ConnectAsync(BlcpHost, BlcpPort, cancellationToken);
+        using var tcpClient = options.CreateTcpClient();
+        await tcpClient.ConnectAsync(options.Host, options.Port, cancellationToken);
         using var sslStream = new SslStream(tcpClient.GetStream(), false);
-        await sslStream.AuthenticateAsClientAsync(BlcpHost, null,
-            SslProtocols.Tls12 | SslProtocols.Tls13,
-            true);
+        // 保留原 TLS 重载的取消边界，调用方取消用于连接、取令牌与帧收发。
+        await sslStream.AuthenticateAsClientAsync(options.CreateTlsOptions(), CancellationToken.None);
 
         var token = await GenerateLcmTokenAsync(account.CuidGalaxy2, cancellationToken);
         return await SendConnectedAsync(sslStream, request, token, cancellationToken);
@@ -65,7 +64,7 @@ internal sealed class BlcpChatroomSender
 
     private async Task<string> GenerateLcmTokenAsync(string cuidGalaxy2, CancellationToken cancellationToken)
     {
-        using var client = new HttpClient();
+        using var client = options.CreateTokenClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, LcmTokenEndpoint);
         request.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip");
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
@@ -132,29 +131,33 @@ internal sealed class BlcpChatroomSender
             throw new TiebaProtocolException("BLCP handshake failed.");
     }
 
-    private async Task<LoginPayload> PerformLoginAsync(Stream stream, Account account, UserInfo selfInfo,
-        CancellationToken cancellationToken)
+    internal static object BuildFirstLogin(string? sampleId, string uid, string? c3Aid)
     {
-        var firstLogin = new
+        return new
         {
             @params = new
             {
                 appname = "tieba",
-                sid = account.SampleId,
+                sid = sampleId,
                 ua = "900_1600_android_12.68.1.0_240",
-                uid = EnuidCodec.Encode(account.CuidGalaxy2),
+                uid,
                 cfrom = LoginFrom,
                 from = LoginFrom,
                 network = "1_-1",
                 p_sv = "32",
                 mps = string.Empty,
                 mpv = "1",
-                c3_aid = account.C3Aid ?? string.Empty,
+                c3_aid = c3Aid ?? string.Empty,
                 type_id = "0"
             },
             filter = new { aps = new { cpu_abi = "armeabi-v7a" }, command = new { step = "0" } }
         };
+    }
 
+    private async Task<LoginPayload> PerformLoginAsync(Stream stream, Account account, UserInfo selfInfo,
+        CancellationToken cancellationToken)
+    {
+        var firstLogin = BuildFirstLogin(account.SampleId, EnuidCodec.Encode(account.CuidGalaxy2), account.C3Aid);
         await SendJsonRpcAsync(stream, 4, 1, firstLogin, cancellationToken, "errno");
 
         var clientIdentifier = JsonConvert.SerializeObject(new { zid = string.Empty, version_code = string.Empty });
@@ -219,9 +222,10 @@ internal sealed class BlcpChatroomSender
 
         await ChatroomFrames.WriteAsync(stream, rpcBody, Utf8.GetBytes(json.ToString(Formatting.None)), cancellationToken);
         var (rpcMeta, lcmBody) = await ChatroomFrames.ReadAsync(stream, cancellationToken);
-        if (!string.Equals(rpcMeta.Response?.ErrorText, "success", StringComparison.OrdinalIgnoreCase) ||
-            rpcMeta.Response?.ErrorCode > 0)
-            throw new TiebaProtocolException($"BLCP RPC {serviceId}/{methodId} failed: {rpcMeta.Response?.ErrorText}");
+        var rpcResponse = rpcMeta.Response;
+        if (rpcResponse is null || !string.Equals(rpcResponse.ErrorText, "success", StringComparison.OrdinalIgnoreCase) ||
+            rpcResponse.ErrorCode > 0)
+            throw new TiebaProtocolException($"BLCP RPC {serviceId}/{methodId} failed: {rpcResponse?.ErrorText}");
 
         var response = JObject.Parse(Utf8.GetString(lcmBody));
         var errorToken = response[expectLcmErrorField];
@@ -289,12 +293,10 @@ internal static class EnuidCodec
 
     private static int EncodeInPlace(byte[] buffer, int inputLength, int mode)
     {
-        if (inputLength == 0) return -1;
-
         var remainder = inputLength % 3;
         var blockCount = inputLength / 3;
         var prefixLength = 4 * blockCount;
-        var table = BuildTable(mode, false);
+        var table = BuildTable(mode);
         XorWords(table.State, buffer, inputLength);
 
         var temp = new byte[4];
@@ -317,7 +319,7 @@ internal static class EnuidCodec
         return outputLength + 2;
     }
 
-    private static (int[] State, byte[] Map) BuildTable(int mode, bool fillLookup)
+    private static (int[] State, byte[] Map) BuildTable(int mode)
     {
         var state = new int[49];
         var map = new byte[196];
@@ -327,15 +329,6 @@ internal static class EnuidCodec
         Buffer.BlockCopy(Alphabet, 0, map, 132 + tailLength, offset);
         var rotated = (int)(((uint)mode << 27) | ((uint)mode >> 5));
         state[0] = unchecked(rotated ^ (758653732 << (rotated & 0xF)));
-
-        if (fillLookup)
-        {
-            for (var i = 0; i < 128; i++)
-                map[i + 4] = 64;
-
-            for (var i = 0; i < 64; i++)
-                map[map[i + 132] + 4] = (byte)i;
-        }
 
         return (state, map);
     }

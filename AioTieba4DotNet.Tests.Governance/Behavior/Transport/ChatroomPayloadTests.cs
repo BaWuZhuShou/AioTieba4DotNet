@@ -25,6 +25,62 @@ public sealed class ChatroomPayloadTests
     private const string KeyPrefix = "70CoaScwLzdn4da62ghZZQ1700000000000000";
 
     [TestMethod]
+    [DataRow("a", "uqqSB")]
+    [DataRow("abc", "uodmA")]
+    [DataRow("abcd", "rpyjNqqSB")]
+    [DataRow("abcde", "rpyjNoqAC")]
+    [DataRow("贴吧", "w_gS7EOnA")]
+    public void DeviceIdPreservesWholeGroupsAndTrailingUtf8Bytes(string device, string expected)
+    {
+        Assert.AreEqual(expected, EnuidCodec.Encode(device));
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(" \t")]
+    public async Task BlankDeviceStopsBeforeFirstLogin(string device)
+    {
+        var request = CreateRequest(false, null, -1);
+        request.Account.CuidGalaxy2 = device;
+        using var stream = new ReplyStream(Handshake());
+
+        var error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+            new BlcpChatroomSender().SendConnectedAsync(stream, request, "fixture-token", default));
+
+        Assert.AreEqual("cuidGalaxy2", error.ParamName);
+        Assert.HasCount(1, stream.GetRequests());
+    }
+
+    [TestMethod]
+    public void FirstLoginWritesEmptyStringForAbsentC3Aid()
+    {
+        var payload = BlcpChatroomSender.BuildFirstLogin("fixture-sample", "fixture-uid", null);
+        var parameters = JObject.FromObject(payload)["params"]!;
+
+        Assert.AreEqual("fixture-sample", parameters.Value<string>("sid"));
+        Assert.AreEqual("fixture-uid", parameters.Value<string>("uid"));
+        Assert.AreEqual(JTokenType.String, parameters["c3_aid"]!.Type);
+        Assert.IsEmpty(parameters.Value<string>("c3_aid")!);
+    }
+
+    [TestMethod]
+    public async Task UnsetC3AidUsesGeneratedDeviceIdentifierInFirstLogin()
+    {
+        var request = CreateRequest(false, null, -1);
+        request.Account.C3Aid = null;
+        request.Account.AndroidId = "0123456789abcdef";
+        request.Account.Uuid = "01234567-89ab-cdef-0123-456789abcdef";
+        using var stream = new ReplyStream(Handshake(), JsonReply("{}"), JsonReply("{}"),
+            JsonReply("""{"err_code":0}"""));
+
+        Assert.IsTrue(await new BlcpChatroomSender().SendConnectedAsync(stream, request, "fixture-token", default));
+
+        var first = JObject.Parse(Encoding.UTF8.GetString(AssertRpc(stream.GetRequests()[1], 4, 1)));
+        Assert.AreEqual("A00-T64VFESDE6LZSNXB2SF77Q2MOYAAVNHV-ZBXGQF4C",
+            first.SelectToken("params.c3_aid")!.Value<string>());
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void PlainMessageOmitsMentionsAndFallsBackToUserIdentity(bool nullMentions)
@@ -132,6 +188,7 @@ public sealed class ChatroomPayloadTests
 
         var first = JObject.Parse(Encoding.UTF8.GetString(AssertRpc(frames[1], 4, 1)));
         Assert.AreEqual("fixture-sample", first.SelectToken("params.sid")!.Value<string>());
+        Assert.AreEqual("fPbGnUeYkNNU9KPMRCqAC", first.SelectToken("params.uid")!.Value<string>());
         Assert.AreEqual("fixture-c3", first.SelectToken("params.c3_aid")!.Value<string>());
         Assert.AreEqual("tieba", first.SelectToken("params.appname")!.Value<string>());
         var second = JObject.Parse(Encoding.UTF8.GetString(AssertRpc(frames[2], 2, 50)));

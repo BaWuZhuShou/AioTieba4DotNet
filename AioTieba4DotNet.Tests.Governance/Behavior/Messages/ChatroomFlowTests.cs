@@ -195,30 +195,60 @@ public sealed class ChatroomFlowTests
     }
 
     [TestMethod]
-    public async Task DefaultSenderRejectsMissingSelfInfoBeforeConnecting()
+    public async Task MissingSelfInfoIsRejectedBeforeConnecting()
     {
         using var client = new ChatroomClient();
         client.Session.UpdateClientIdentifiers("client", "sample");
         client.ExpectLevel();
-        // 本人资料缺失时默认发送器在创建 TCP 客户端前抛出。
+        var boundary = new RejectChatroomIo();
         var users = new RecordingMessageUsers(0) { SelfInfo = null! };
-        var messages = new MessagesProtocol(new TiebaOperationDispatcher(client.Session), users);
+        var messages = new MessagesProtocol(new TiebaOperationDispatcher(client.Session), users,
+            boundary.CreateSender().SendMessageAsync);
 
         await AssertArgumentAsync<ArgumentNullException>(messages.SendChatroomMessageAsync(37, 42, Text), "selfInfo");
 
+        boundary.AssertUnused();
         client.Transport.AssertComplete(LevelPath);
     }
 
     [TestMethod]
     public async Task MissingSampleIdIsRejectedBeforeConnecting()
     {
-        var sender = new BlcpChatroomSender();
+        var boundary = new RejectChatroomIo();
+        var sender = boundary.CreateSender();
         var request = new ChatroomSendRequest(new SessionAccount(), new UserInfo(), new ForumLevelInfo(),
             37, 42, Text, null, -1);
         var error = await Assert.ThrowsExactlyAsync<TiebaConfigurationException>(
             () => sender.SendMessageAsync(request, CancellationToken.None));
 
         Assert.Contains(nameof(SessionAccount.SampleId), error.Message);
+        boundary.AssertUnused();
+    }
+
+    private sealed class RejectChatroomIo
+    {
+        private int _connections;
+        private int _tokenClients;
+
+        internal BlcpChatroomSender CreateSender() => new(new ChatroomConnectionOptions(IPAddress.Loopback.ToString(), 0)
+        {
+            CreateTcpClient = () =>
+            {
+                _connections++;
+                throw new AssertFailedException("前置校验失败时不应建立连接。");
+            },
+            CreateTokenClient = () =>
+            {
+                _tokenClients++;
+                throw new AssertFailedException("前置校验失败时不应获取令牌。");
+            }
+        });
+
+        internal void AssertUnused()
+        {
+            Assert.AreEqual(0, _connections);
+            Assert.AreEqual(0, _tokenClients);
+        }
     }
 
     private static UserInfoPf Profile(string nickname, string portrait, long userId = 9) => new()
