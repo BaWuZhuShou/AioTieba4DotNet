@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -54,9 +55,7 @@ internal sealed class LoopbackWebSocketPeer : IDisposable
                 _headers.Add(line[..colon], line[(colon + 1)..].Trim());
             }
 
-            // RFC 6455 §4.2.2 指定的 Upgrade 应答。
-            var key = Encoding.ASCII.GetBytes(_headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
-            var accept = Convert.ToBase64String(CryptographicOperations.HashData(HashAlgorithmName.SHA1, key));
+            var accept = ComputeWebSocketAccept(_headers["Sec-WebSocket-Key"]);
             var protocol = _headers["Sec-WebSocket-Protocol"];
             var response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                            $"Sec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: {protocol}\r\n\r\n";
@@ -68,6 +67,14 @@ internal sealed class LoopbackWebSocketPeer : IDisposable
             await stream.DisposeAsync();
             throw;
         }
+    }
+
+    [SuppressMessage("Security Hotspot", "S4790:Using weak hashing algorithms is security-sensitive",
+        Justification = "RFC 6455 section 4.2.2 requires SHA-1 for the Sec-WebSocket-Accept header in this loopback handshake.")]
+    private static string ComputeWebSocketAccept(string clientKey)
+    {
+        var key = Encoding.ASCII.GetBytes(clientKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+        return Convert.ToBase64String(CryptographicOperations.HashData(HashAlgorithmName.SHA1, key));
     }
 
     private static async Task<string> ReadHandshakeAsync(NetworkStream stream, CancellationToken token)

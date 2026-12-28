@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -241,9 +242,16 @@ public sealed class ChatroomConnectionTests
             """);
         expected["ts"] = timestamp;
         expected["request_id"] = timestamp.ToString(CultureInfo.InvariantCulture);
-        var input = Encoding.UTF8.GetBytes($"10773430fixture-deviceandroid{timestamp}");
-        expected["sign"] = Convert.ToHexStringLower(CryptographicOperations.HashData(HashAlgorithmName.MD5, input));
+        expected["sign"] = ComputeExpectedTokenSignature(timestamp);
         Assert.IsTrue(JToken.DeepEquals(expected, payload));
+    }
+
+    [SuppressMessage("Security Hotspot", "S4790:Using weak hashing algorithms is security-sensitive",
+        Justification = "The offline fixture independently computes the MD5 signature required by the chatroom token protocol.")]
+    private static string ComputeExpectedTokenSignature(long timestamp)
+    {
+        var input = Encoding.UTF8.GetBytes($"10773430fixture-deviceandroid{timestamp}");
+        return Convert.ToHexStringLower(CryptographicOperations.HashData(HashAlgorithmName.MD5, input));
     }
 
     private static ChatroomSendRequest CreateRequest() => new(
