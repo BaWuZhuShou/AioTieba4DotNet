@@ -4,10 +4,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
@@ -88,12 +88,8 @@ internal sealed class ForumLookupTestTransport : HttpMessageHandler, IHttpClient
     {
         Expect(DetailPath, async (request, ct) =>
         {
-            var body = await request.Content!.ReadAsByteArrayAsync(ct);
-            var boundary = request.Content.Headers.ContentType!.Parameters.Single(p => p.Name == "boundary").Value!;
-            var start = body.AsSpan().IndexOf("\r\n\r\n"u8) + 4;
-            var end = body.AsSpan().LastIndexOf(Encoding.ASCII.GetBytes($"\r\n--{boundary.Trim('"')}--"));
-            Assert.IsTrue(start >= 4 && end >= start, "Expected a multipart protobuf request.");
-            var protobuf = GetForumDetailReqIdl.Parser.ParseFrom(body[start..end]);
+            var payload = await MultipartProtobuf.ReadAsync(request, ct);
+            var protobuf = GetForumDetailReqIdl.Parser.ParseFrom(payload);
             Assert.AreEqual(unchecked((long)requestedId), protobuf.Data.ForumId);
 
             return new HttpResponseMessage(HttpStatusCode.OK)

@@ -3,7 +3,6 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
@@ -14,6 +13,7 @@ using AioTieba4DotNet.Modules;
 using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport;
 using AioTieba4DotNet.Transport.Chatrooms;
 using Google.Protobuf;
@@ -314,11 +314,8 @@ public sealed class ChatroomFlowTests
             Transport.Expect(LevelPath, async (request, ct) =>
             {
                 Users.Calls.Add("level");
-                var body = await request.Content!.ReadAsByteArrayAsync(ct);
-                var boundary = request.Content.Headers.ContentType!.Parameters.Single(p => p.Name == "boundary").Value!;
-                var start = body.AsSpan().IndexOf("\r\n\r\n"u8) + 4;
-                var end = body.AsSpan().LastIndexOf(Encoding.ASCII.GetBytes($"\r\n--{boundary.Trim('"')}--"));
-                var protobuf = GetLevelInfoReqIdl.Parser.ParseFrom(body[start..end]);
+                var payload = await MultipartProtobuf.ReadAsync(request, ct);
+                var protobuf = GetLevelInfoReqIdl.Parser.ParseFrom(payload);
                 Assert.AreEqual(42L, protobuf.Data.ForumId);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
