@@ -17,6 +17,102 @@ public sealed class SessionTransitionTests
     private static readonly TimeSpan BarrierTimeout = TimeSpan.FromSeconds(10);
 
     [TestMethod]
+    [DataRow("client", "sample", true)]
+    [DataRow("client", " ", false)]
+    [DataRow(null, "sample", false)]
+    public void AccountSnapshotRequiresBothIdentifiers(string? clientId, string? sampleId, bool ready)
+    {
+        var account = new AioTieba4DotNet.Session.Account(new string('b', 192))
+        {
+            Tbs = "token", ZId = "zid", ClientId = clientId, SampleId = sampleId
+        };
+
+        var snapshot = TiebaSessionState.FromAccount(account);
+        Assert.AreEqual(new TiebaSessionState(TiebaSessionKind.Authenticated, Ready, "token",
+            ready ? Ready : Pending, clientId, sampleId, Ready, "zid", Pending), snapshot);
+    }
+
+    [TestMethod]
+    public async Task InvalidTbsDoesNotPublishReady()
+    {
+        var loads = 0;
+        using var session = CreateSession(loadTbs: _ => Task.FromResult(++loads == 1 ? "  " : "retry-token"));
+        var before = session.CurrentState;
+        Assert.AreEqual(Pending, before.TbsState);
+
+        var error = await Assert.ThrowsExactlyAsync<TiebaConfigurationException>(
+            () => session.EnsureTbsAsync("load").WaitAsync(BarrierTimeout));
+        Assert.Contains("load", error.Message);
+        Assert.Contains("Tbs", error.Message);
+        Assert.ThrowsExactly<TiebaConfigurationException>(() => session.UpdateTbs(" "));
+        Assert.AreEqual(before, session.CurrentState);
+        Assert.IsNull(session.HttpCore.Account!.Tbs);
+
+        Assert.AreEqual("retry-token", await session.EnsureTbsAsync("retry").WaitAsync(BarrierTimeout));
+        Assert.AreEqual(before with { TbsState = Ready, Tbs = "retry-token" }, session.CurrentState);
+        Assert.AreEqual("retry-token", session.HttpCore.Account.Tbs);
+        Assert.AreEqual(2, loads);
+    }
+
+    [TestMethod]
+    public async Task EnsureTbsValidatesNameThenCancellationBeforeCredentials()
+    {
+        using var guest = new TiebaClientSession(new TiebaOptions(), new SessionStateNoOpHttpCore(),
+            new SessionStateRecordingWsCore(), _ => throw new AssertFailedException());
+        var cancelled = new CancellationToken(canceled: true);
+        var invalid = guest.EnsureTbsAsync(" ", cancelled);
+        var preCancelled = guest.EnsureTbsAsync("guest", cancelled);
+        var anonymous = guest.EnsureTbsAsync("guest");
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => invalid);
+        var cancellation = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => preCancelled);
+        Assert.AreEqual(cancelled, cancellation.CancellationToken);
+        Assert.IsTrue(preCancelled.IsCanceled);
+        await Assert.ThrowsExactlyAsync<TiebaAuthenticationException>(() => anonymous);
+        Assert.AreEqual(Unavailable, guest.CurrentState.TbsState);
+    }
+
+    [TestMethod]
+    public async Task ConcurrentReadersShareInitialization()
+    {
+        var loading = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        using var session = CreateSession(loadTbs: _ =>
+        {
+            Interlocked.Increment(ref loads);
+            return loading.Task;
+        });
+        using var independent = new TiebaClientSession(new TiebaOptions { Bduss = new string('a', 192) },
+            new SessionStateNoOpHttpCore(), new SessionStateRecordingWsCore(), _ => Task.FromResult("second-token"));
+        var first = session.EnsureTbsAsync("first");
+        var second = session.EnsureTbsAsync("second");
+        try
+        {
+            Assert.AreEqual(Initializing, session.CurrentState.TbsState);
+            Assert.AreEqual(1, loads);
+            Assert.IsFalse(first.IsCompleted);
+            Assert.IsFalse(second.IsCompleted);
+            Assert.AreEqual("second-token", await independent.EnsureTbsAsync("other").WaitAsync(BarrierTimeout));
+            independent.UpdateTbs("updated-token");
+            Assert.IsNull(session.HttpCore.Account!.Tbs);
+            Assert.AreEqual(Initializing, session.CurrentState.TbsState);
+        }
+        finally
+        {
+            loading.SetResult("first-token");
+            await Task.WhenAll(first, second).WaitAsync(BarrierTimeout);
+        }
+
+        Assert.AreEqual("first-token", await first);
+        Assert.AreSame(await first, await second);
+        Assert.AreSame(await first, await session.EnsureTbsAsync("cached").WaitAsync(BarrierTimeout));
+        Assert.AreEqual(1, loads);
+        Assert.AreEqual("updated-token", independent.CurrentState.Tbs);
+        Assert.AreEqual("updated-token", independent.HttpCore.Account!.Tbs);
+        Assert.AreEqual("first-token", session.CurrentState.Tbs);
+    }
+
+    [TestMethod]
     public async Task CancelledTbsWaiterDoesNotInterruptSharedLoad()
     {
         var loading = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -85,7 +85,7 @@ public static class TiebaLogging
         }
     }
 
-    private sealed class FileLoggerProvider(string filePath, LogLevel minimumLevel) : ILoggerProvider
+    internal sealed class FileLoggerProvider(string filePath, LogLevel minimumLevel) : ILoggerProvider
     {
         private readonly ConcurrentDictionary<string, FileLogger> _loggers = new(StringComparer.Ordinal);
 

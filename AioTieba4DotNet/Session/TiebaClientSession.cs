@@ -92,13 +92,9 @@ internal sealed class TiebaClientSession : IDisposable
         return _tbsService.RefreshAsync(operationName, cancellationToken);
     }
 
-    internal async Task<string> EnsureTbsAsync(string operationName, CancellationToken cancellationToken = default)
+    internal Task<string> EnsureTbsAsync(string operationName, CancellationToken cancellationToken = default)
     {
-        var tbs = await GetTbsAsync(operationName, cancellationToken);
-        if (string.IsNullOrWhiteSpace(tbs))
-            throw TiebaSessionAuthPolicy.CreateMissingSessionStateException(operationName, nameof(Account.Tbs));
-
-        return tbs;
+        return GetTbsAsync(operationName, cancellationToken);
     }
 
     internal async Task WarmUpWebSocketAsync(string operationName, CancellationToken cancellationToken = default)

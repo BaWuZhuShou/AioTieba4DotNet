@@ -6,7 +6,7 @@ internal sealed class TiebaOptionsValidationService : IValidateOptions<TiebaOpti
 {
     public ValidateOptionsResult Validate(string? name, TiebaOptions options)
     {
-        if (!string.IsNullOrEmpty(name) && name != Options.DefaultName) return ValidateOptionsResult.Skip;
+        if (name is not null && name != Options.DefaultName) return ValidateOptionsResult.Skip;
 
         var validationErrors = TiebaOptionsValidator.GetValidationErrors(options);
         return validationErrors.Count == 0

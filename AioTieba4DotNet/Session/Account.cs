@@ -10,20 +10,20 @@ namespace AioTieba4DotNet.Session;
 internal sealed class Account
 {
     private readonly object _lock = new();
-    private volatile Aes? _aesCbcCipher;
-    private volatile byte[]? _aesCbcSecKey;
-    private volatile Aes? _aesEcbCipher;
-    private volatile byte[]? _aesEcbSecKey;
+    private Aes? _aesCbcCipher;
+    private byte[]? _aesCbcSecKey;
+    private Aes? _aesEcbCipher;
+    private byte[]? _aesEcbSecKey;
 
-    private volatile string? _androidId;
+    private string? _androidId;
 
     private string _bduss = string.Empty;
-    private volatile string? _c3Aid;
-    private volatile string? _cuid;
-    private volatile string? _cuidGalaxy2;
+    private string? _c3Aid;
+    private string? _cuid;
+    private string? _cuidGalaxy2;
 
     private string _stoken = string.Empty;
-    private volatile string? _uuid;
+    private string? _uuid;
 
     /// <summary>
     ///     构造函数
@@ -69,18 +69,9 @@ internal sealed class Account
     /// </summary>
     public string AndroidId
     {
-        get
-        {
-            if (_androidId != null) return _androidId;
-            lock (_lock)
-            {
-                if (_androidId != null) return _androidId;
-                var val = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
-                _androidId = val;
-                return val;
-            }
-        }
-        set => _androidId = value;
+        get => Volatile.Read(ref _androidId) ?? Initialize(ref _androidId,
+            static _ => Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
+        set => Volatile.Write(ref _androidId, value);
     }
 
     /// <summary>
@@ -88,18 +79,8 @@ internal sealed class Account
     /// </summary>
     public string Uuid
     {
-        get
-        {
-            if (_uuid != null) return _uuid;
-            lock (_lock)
-            {
-                if (_uuid != null) return _uuid;
-                var val = Guid.NewGuid().ToString();
-                _uuid = val;
-                return val;
-            }
-        }
-        set => _uuid = value;
+        get => Volatile.Read(ref _uuid) ?? Initialize(ref _uuid, static _ => Guid.NewGuid().ToString());
+        set => Volatile.Write(ref _uuid, value);
     }
 
     /// <summary>
@@ -122,18 +103,8 @@ internal sealed class Account
     /// </summary>
     public string Cuid
     {
-        get
-        {
-            if (_cuid != null) return _cuid;
-            lock (_lock)
-            {
-                if (_cuid != null) return _cuid;
-                var val = "baidutiebaapp" + Uuid;
-                _cuid = val;
-                return val;
-            }
-        }
-        set => _cuid = value;
+        get => Volatile.Read(ref _cuid) ?? Initialize(ref _cuid, static account => "baidutiebaapp" + account.Uuid);
+        set => Volatile.Write(ref _cuid, value);
     }
 
     /// <summary>
@@ -141,18 +112,9 @@ internal sealed class Account
     /// </summary>
     public string CuidGalaxy2
     {
-        get
-        {
-            if (_cuidGalaxy2 != null) return _cuidGalaxy2;
-            lock (_lock)
-            {
-                if (_cuidGalaxy2 != null) return _cuidGalaxy2;
-                var val = TbCrypto.CuidGalaxy2(AndroidId);
-                _cuidGalaxy2 = val;
-                return val;
-            }
-        }
-        set => _cuidGalaxy2 = value;
+        get => Volatile.Read(ref _cuidGalaxy2) ?? Initialize(ref _cuidGalaxy2,
+            static account => TbCrypto.CuidGalaxy2(account.AndroidId));
+        set => Volatile.Write(ref _cuidGalaxy2, value);
     }
 
     /// <summary>
@@ -160,18 +122,9 @@ internal sealed class Account
     /// </summary>
     public string? C3Aid
     {
-        get
-        {
-            if (_c3Aid != null) return _c3Aid;
-            lock (_lock)
-            {
-                if (_c3Aid != null) return _c3Aid;
-                var val = TbCrypto.C3Aid(AndroidId, Uuid);
-                _c3Aid = val;
-                return val;
-            }
-        }
-        set => _c3Aid = value;
+        get => Volatile.Read(ref _c3Aid) ?? Initialize(ref _c3Aid,
+            static account => TbCrypto.C3Aid(account.AndroidId, account.Uuid));
+        set => Volatile.Write(ref _c3Aid, value);
     }
 
     /// <summary>
@@ -184,17 +137,8 @@ internal sealed class Account
     /// </summary>
     public byte[] AesEcbSecKey
     {
-        get
-        {
-            if (_aesEcbSecKey != null) return _aesEcbSecKey;
-            lock (_lock)
-            {
-                if (_aesEcbSecKey != null) return _aesEcbSecKey;
-                var val = RandomNumberGenerator.GetBytes(31);
-                _aesEcbSecKey = val;
-                return val;
-            }
-        }
+        get => Volatile.Read(ref _aesEcbSecKey) ?? Initialize(ref _aesEcbSecKey,
+            static _ => RandomNumberGenerator.GetBytes(31));
     }
 
     /// <summary>
@@ -202,21 +146,13 @@ internal sealed class Account
     /// </summary>
     public Aes AesEcbCipher
     {
-        get
+        get => Volatile.Read(ref _aesEcbCipher) ?? Initialize(ref _aesEcbCipher, static account =>
         {
-            if (_aesEcbCipher != null) return _aesEcbCipher;
-            lock (_lock)
-            {
-                if (_aesEcbCipher != null) return _aesEcbCipher;
-                var aes = Aes.Create();
-                aes.Padding = PaddingMode.PKCS7;
-                aes.Key = DeriveTiebaWebSocketKey(AesEcbSecKey);
-
-                _aesEcbCipher = aes;
-
-                return aes;
-            }
-        }
+            var aes = Aes.Create();
+            aes.Padding = PaddingMode.PKCS7;
+            aes.Key = DeriveTiebaWebSocketKey(account.AesEcbSecKey);
+            return aes;
+        });
     }
 
     /// <summary>
@@ -224,18 +160,9 @@ internal sealed class Account
     /// </summary>
     public byte[] AesCbcSecKey
     {
-        get
-        {
-            if (_aesCbcSecKey != null) return _aesCbcSecKey;
-            lock (_lock)
-            {
-                if (_aesCbcSecKey != null) return _aesCbcSecKey;
-                var val = RandomNumberGenerator.GetBytes(16);
-                _aesCbcSecKey = val;
-                return val;
-            }
-        }
-        set => _aesCbcSecKey = value;
+        get => Volatile.Read(ref _aesCbcSecKey) ?? Initialize(ref _aesCbcSecKey,
+            static _ => RandomNumberGenerator.GetBytes(16));
+        set => Volatile.Write(ref _aesCbcSecKey, value);
     }
 
     /// <summary>
@@ -243,20 +170,26 @@ internal sealed class Account
     /// </summary>
     public Aes? AesCbcCipher
     {
-        get
+        get => Volatile.Read(ref _aesCbcCipher) ?? Initialize(ref _aesCbcCipher, static account =>
         {
-            if (_aesCbcCipher != null) return _aesCbcCipher;
-            lock (_lock)
-            {
-                if (_aesCbcCipher != null) return _aesCbcCipher;
-                var aes = Aes.Create();
-                aes.Mode = CipherMode.CBC;
-                aes.Padding = PaddingMode.None;
-                aes.Key = AesCbcSecKey;
-                aes.IV = new byte[16];
-                _aesCbcCipher = aes;
-                return aes;
-            }
+            var aes = Aes.Create();
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.None;
+            aes.Key = account.AesCbcSecKey;
+            aes.IV = new byte[16];
+            return aes;
+        });
+    }
+
+    // 各属性先无锁读取。缓存未命中时共享同一把可重入锁，允许工厂读取本账户的其他延迟属性。
+    internal T Initialize<T>(ref T? field, Func<Account, T> create) where T : class?
+    {
+        lock (_lock)
+        {
+            if (Volatile.Read(ref field) is { } cached) return cached;
+            var value = create(this);
+            Volatile.Write(ref field, value);
+            return value;
         }
     }
 

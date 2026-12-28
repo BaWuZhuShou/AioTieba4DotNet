@@ -22,6 +22,18 @@ public sealed class ClientBoundaryTests
     private static readonly string[] LifecycleMethods = ["InitWebSocketAsync", "InitZIdAsync", "SyncAsync"];
 
     [TestMethod]
+    public void NullAccountAndMissingOptionsHaveDistinctConstructionErrors()
+    {
+        var missingAccount = Assert.ThrowsExactly<ArgumentNullException>(
+            () => new TiebaClient((AioTieba4DotNet.Contracts.Account)null!));
+        Assert.AreEqual("account", missingAccount.ParamName);
+
+        var missingOptions = Assert.ThrowsExactly<TiebaConfigurationException>(
+            () => new TiebaClient((TiebaOptions)null!));
+        Assert.Contains("TiebaOptions", missingOptions.Message);
+    }
+
+    [TestMethod]
     public void LifecycleHasNoMessageMethods()
     {
         CollectionAssert.AreEquivalent(LifecycleMethods,
