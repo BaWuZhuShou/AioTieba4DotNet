@@ -39,6 +39,63 @@ public sealed class ProtoGenerationTests
     }
 
     [TestMethod]
+    public async Task FailureReportsTrimmedStreamsAndReasonInOrder()
+    {
+        CreateProjectWithTargets();
+        var executor = new RecordingProtocExecutor(target => target.ProjectRelativePath == FirstProto
+            ? new ProtoExecutionResult(false, "partial output \r\n", "bad input\n", "exit 1")
+            : new ProtoExecutionResult(false, "  ", "\t", null));
+        using var output = new StringWriter();
+
+        var exitCode = await ProtoGeneratorApp.RunAsync(ApiDirectory, output, executor);
+
+        Assert.AreEqual(1, exitCode);
+        var lines = output.ToString().Split(Environment.NewLine);
+        CollectionAssert.AreEqual(new[]
+        {
+            "输出: partial output", "错误: bad input", "异常: exit 1", $"❌ 失败: {FirstProto}", $"❌ 失败: {SecondProto}"
+        }, lines.Where(line => line.StartsWith("输出:", StringComparison.Ordinal)
+                               || line.StartsWith("错误:", StringComparison.Ordinal)
+                               || line.StartsWith("异常:", StringComparison.Ordinal)
+                               || line.EndsWith(".proto", StringComparison.Ordinal)).ToArray());
+        Assert.Contains("失败: 2", output.ToString());
+    }
+
+    [TestMethod]
+    public void DiscoveryUsesOrdinalPathsAndKeepsOutputBesideEachInput()
+    {
+        CreateProjectWithTargets();
+        var nested = Directory.CreateDirectory(Path.Join(ApiDirectory, "beta", "proto files"));
+        File.WriteAllText(Path.Join(nested.FullName, "C.proto"), "");
+        File.WriteAllText(Path.Join(nested.FullName, "ignored.txt"), "");
+
+        var targets = ProtoGenerationPlanner.DiscoverTargets(_root.FullName, ApiDirectory);
+
+        CollectionAssert.AreEqual(new[] { FirstProto, SecondProto, "AioTieba4DotNet/Api/beta/proto files/C.proto" },
+            targets.Select(target => target.ProjectRelativePath).ToArray());
+        Assert.AreEqual(nested.FullName, targets[2].OutputDirectory);
+        Assert.AreEqual(nested.FullName, targets[2].ProtoDirectory);
+    }
+
+    [TestMethod]
+    public void TargetRejectsRootAsProtoFile()
+    {
+        var root = Path.GetPathRoot(_root.FullName)!;
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => new ProtoGenerationTarget("A.proto", root, ApiDirectory));
+        Assert.Contains(root, error.Message);
+    }
+
+    [TestMethod]
+    public void BundledToolSearchPrefersExeAndFallsBackToExtensionlessFile()
+    {
+        var tool = Path.Combine(_root.FullName, "protoc");
+        File.WriteAllText(tool, "");
+        Assert.AreEqual(tool, ProtocExecutor.FindBundledProtocPath(_root.FullName));
+        File.WriteAllText(tool + ".exe", "");
+        Assert.AreEqual(tool + ".exe", ProtocExecutor.FindBundledProtocPath(_root.FullName));
+    }
+
+    [TestMethod]
     public void ArgumentsPreserveWhitespace()
     {
         CreateProjectWithTargets();

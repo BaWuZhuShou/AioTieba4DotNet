@@ -22,13 +22,14 @@ internal static class ProtoGenerationPlanner
 
         if (!Directory.Exists(apiDirectory)) throw new DirectoryNotFoundException($"找不到 API 目录 {apiDirectory}");
 
+        // 枚举到的文件经 GetFullPath 规范化后仍含文件名，因此 GetDirectoryName 不会返回 null。
         return Directory
             .EnumerateFiles(apiDirectory, "*.proto", SearchOption.AllDirectories)
             .Select(path => Path.GetFullPath(path))
             .Select(path => new ProtoGenerationTarget(
                 NormalizeRelativePath(Path.GetRelativePath(projectRoot, path)),
                 path,
-                Path.GetDirectoryName(path) ?? throw new InvalidOperationException($"无法确定输出目录: {path}")))
+                Path.GetDirectoryName(path)!))
             .OrderBy(target => target.ProjectRelativePath, StringComparer.Ordinal)
             .ToArray();
     }

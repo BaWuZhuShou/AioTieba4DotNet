@@ -18,17 +18,19 @@ internal readonly record struct ProtoExecutionResult(
     string StandardError,
     string? FailureReason);
 
-internal sealed class ProtocExecutor : IProtocExecutor
+internal sealed class ProtocExecutor(Func<Process, bool> start) : IProtocExecutor
 {
     private const string CSharpOptions = "serializable,internal_access";
+
+    public ProtocExecutor() : this(static process => process.Start()) { }
 
     public static string? FindBundledProtocPath(string baseDirectory)
     {
         ArgumentException.ThrowIfNullOrEmpty(baseDirectory);
 
-        foreach (var localPath in new[] { "protoc.exe", "protoc" }
-                     .Select(executableName => Path.Join(baseDirectory, executableName)))
+        foreach (var executableName in new[] { "protoc.exe", "protoc" })
         {
+            var localPath = Path.Join(baseDirectory, executableName);
             if (File.Exists(localPath))
                 return localPath;
         }
@@ -74,7 +76,7 @@ internal sealed class ProtocExecutor : IProtocExecutor
         try
         {
             using var process = new Process { StartInfo = startInfo };
-            if (!process.Start()) return new ProtoExecutionResult(false, string.Empty, string.Empty, "无法启动 protoc 进程。");
+            if (!start(process)) return new ProtoExecutionResult(false, string.Empty, string.Empty, "无法启动 protoc 进程。");
 
             var outputTask = process.StandardOutput.ReadToEndAsync();
             var errorTask = process.StandardError.ReadToEndAsync();
