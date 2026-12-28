@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AioTieba4DotNet.Api.GetImages;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Transport;
@@ -33,6 +34,9 @@ internal sealed class ForumMedia(TiebaOperationDispatcher dispatcher)
             cancellationToken);
     }
 
+    [SuppressMessage("Security", "S5332:Using clear-text protocols is security-sensitive",
+        Justification =
+            "Upstream aiotieba hash2image uses HTTP on imgsrc.baidu.com for all three image sizes. The unencrypted transfer can be observed or modified in transit.")]
     internal async Task<ForumImage> GetImageByHashAsync(string rawHash, ForumImageSize size = ForumImageSize.Small,
         CancellationToken cancellationToken = default)
     {
@@ -59,6 +63,9 @@ internal sealed class ForumMedia(TiebaOperationDispatcher dispatcher)
             cancellationToken);
     }
 
+    [SuppressMessage("Security", "S5332:Using clear-text protocols is security-sensitive",
+        Justification =
+            "Upstream aiotieba get_portrait uses HTTP on tb.himg.baidu.com for all three portrait sizes. The unencrypted transfer can be observed or modified in transit.")]
     internal async Task<ForumImage> GetPortraitAsync(string portrait, ForumImageSize size = ForumImageSize.Small,
         CancellationToken cancellationToken = default)
     {
