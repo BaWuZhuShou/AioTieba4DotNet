@@ -1,12 +1,18 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
 
 // 逐项审阅的历史离线样例。这里的上游预期沿用旧输入，不能作为新版上游的实测结果。
 internal static class WireExpectations
 {
+    // 从库的程序集元数据独立核对 User-Agent，保留预发布版本，去掉构建标识。
+    private static readonly string LibraryVersion = typeof(TiebaClient).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', 2)[0]
+        ?? throw new InvalidOperationException("Missing library informational version.");
+
     internal static IReadOnlyList<TransportParityDiff> For(string auditUnit) => auditUnit switch
     {
         // 图片请求保留输入 URL 的查询串，旧预期只取主机和路径。
@@ -44,7 +50,7 @@ internal static class WireExpectations
     [
         new("headers",
             "Accept-Encoding: gzip, deflate | Cache-Control: no-cache | Connection: keep-alive | " +
-            "Content-Type: application/x-www-form-urlencoded | Subapp-Type: hybrid | User-Agent: aiotieba/3.0.0",
+            $"Content-Type: application/x-www-form-urlencoded | Subapp-Type: hybrid | User-Agent: aiotieba/{LibraryVersion}",
             $"Content-Length: {length} | Content-Type: application/x-www-form-urlencoded | Subapp-Type: hybrid"),
         new("cookies", $"BDUSS={new string('b', 192)} | STOKEN={new string('s', 64)}", "")
     ];
@@ -54,9 +60,9 @@ internal static class WireExpectations
     [
         new("headers",
             "Accept-Encoding: gzip | Connection: keep-alive | Host: tiebac.baidu.com | " +
-            "User-Agent: aiotieba/3.0.0 | x_bd_data_type: protobuf",
+            $"User-Agent: aiotieba/{LibraryVersion} | x_bd_data_type: protobuf",
             $"Accept-Encoding: gzip | Connection: keep-alive | Content-Length: {length} | " +
             "Content-Type: multipart/form-data; boundary=-*_r1999 | Host: tiebac.baidu.com | " +
-            "User-Agent: aiotieba/3.0.0 | x_bd_data_type: protobuf")
+            $"User-Agent: aiotieba/{LibraryVersion} | x_bd_data_type: protobuf")
     ];
 }
