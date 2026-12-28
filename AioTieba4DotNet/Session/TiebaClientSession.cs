@@ -13,7 +13,10 @@ internal sealed class TiebaClientSession : IDisposable
     private readonly TiebaSessionStateStore _stateStore;
     private readonly TiebaSessionTbsService _tbsService;
     private readonly SemaphoreSlim _webSocketWarmupLock = new(1, 1);
+    private readonly Lock _warmupSync = new();
     private readonly SemaphoreSlim _zIdLock = new(1, 1);
+    private volatile bool _warmupsStopped;
+    private int _warmupUsers;
 
     internal TiebaClientSession(TiebaOptions options, HttpClient? httpClient = null)
         : this(options, new HttpCore(options, httpClient))
@@ -51,8 +54,13 @@ internal sealed class TiebaClientSession : IDisposable
 
     public void Dispose()
     {
+        lock (_warmupSync)
+        {
+            if (!_warmupsStopped && _warmupUsers == 0) _webSocketWarmupLock.Dispose();
+            _warmupsStopped = true;
+        }
+
         _tbsService.Dispose();
-        _webSocketWarmupLock.Dispose();
         _zIdLock.Dispose();
         _clientSyncLock.Dispose();
         if (HttpCore is IDisposable httpCoreDisposable) httpCoreDisposable.Dispose();
@@ -96,22 +104,40 @@ internal sealed class TiebaClientSession : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(operationName);
         cancellationToken.ThrowIfCancellationRequested();
 
-        await _webSocketWarmupLock.WaitAsync(cancellationToken);
-        var previousState = _stateStore.CaptureWebSocketState();
-        _stateStore.SetWebSocketInitializing();
+        lock (_warmupSync)
+        {
+            ObjectDisposedException.ThrowIf(_warmupsStopped, this);
+            _warmupUsers++;
+        }
+
+        var acquired = false;
         try
         {
-            await WsCore.ConnectAsync(cancellationToken);
-            _stateStore.SetWebSocketReady();
-        }
-        catch
-        {
-            _stateStore.RestoreWebSocketState(previousState);
-            throw;
+            await _webSocketWarmupLock.WaitAsync(cancellationToken);
+            acquired = true;
+            ObjectDisposedException.ThrowIf(_warmupsStopped, this);
+
+            var previousState = _stateStore.CaptureWebSocketState();
+            _stateStore.SetWebSocketInitializing();
+            try
+            {
+                await WsCore.ConnectAsync(cancellationToken);
+                _stateStore.SetWebSocketReady();
+            }
+            catch
+            {
+                _stateStore.RestoreWebSocketState(previousState);
+                throw;
+            }
         }
         finally
         {
-            _webSocketWarmupLock.Release();
+            if (acquired) _webSocketWarmupLock.Release();
+            lock (_warmupSync)
+            {
+                // 排队者和持有者都退出后才能释放信号量。
+                if (--_warmupUsers == 0 && _warmupsStopped) _webSocketWarmupLock.Dispose();
+            }
         }
     }
 

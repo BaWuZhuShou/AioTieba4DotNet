@@ -113,6 +113,8 @@ using var client = new TiebaClient(new TiebaOptions
 
 调用 `client.Client.InitWebSocketAsync()`。如果你的目标只是普通只读论坛查询，一般不用这么做。它更适合消息组或连接敏感场景，而且不会改变消息 API 仍然归属 `client.Messages` 这一点。
 
+如果多个调用同时预热，释放客户端后，排队的调用会在当前连接尝试结束后收到 `ObjectDisposedException`，已自行取消的调用仍报告取消。请检查客户端的 `using` 作用域是否覆盖了预热和后续操作。需要重新连接时，请新建客户端。
+
 ## WebSocket 请求已发出，等回复时连接关闭
 
 连接正常关闭或底层响应关闭取消，且没有其他独立故障时，仍待回复的调用会收到连接丢失异常，可以用 `TiebaTransportException` 捕获。已由调用方取消的请求仍报告自己的取消。

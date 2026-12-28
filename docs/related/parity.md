@@ -247,6 +247,8 @@
 
 先收到回复或已由自己的令牌取消的请求保留原结果。并发关闭按连接实例取得一次关闭权，较早连接的迟到故障不会摘除后来建立的连接。独立的后台故障仍会传给等待者。释放失败由关闭者观察，已经结算的请求和推送保留原结果。
 
+客户端同步释放时，会话停止接受新的 WebSocket 预热。当前预热在底层操作结束后保留其结果，排队的预热随后以 `ObjectDisposedException` 结束，不再尝试连接。等待期间由调用方取消的预热保留原取消令牌。`WebSocketWarmupShutdownTests` 在离线环境验证这些结果和连接释放次数。
+
 公开客户端提供同步 `Dispose()`。业务调用可通过公开基类 `TiebaTransportException` 处理上述连接丢失。`WebSocketShutdownTests`、`WebSocketShutdownRaceTests` 和 `WebSocketShutdownRoutingTests` 使用内存连接验证关闭、竞争及调度。最后一组在真实引擎收到握手响应并发送业务帧后关闭，两种关闭路径在 `Auto` 和 `WebSocketOnly` 下均只发送一次业务帧，HTTP 调用为零。业务请求尚未派发且连接建立失败时，有 HTTP 路径的双传输操作仍可在 `Auto` 下回退一次。
 
 ## 内部实现映射与认证注记
