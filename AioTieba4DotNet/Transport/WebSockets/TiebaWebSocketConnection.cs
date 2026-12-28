@@ -46,7 +46,7 @@ internal sealed class ClientWebSocketConnection(TiebaWebSocketOptions options) :
         _socket.Options.SetRequestHeader(TiebaWebSocketOptions.AcceptEncodingHeaderName,
             TiebaWebSocketOptions.AcceptEncodingHeaderValue);
 
-        await _socket.ConnectAsync(options.Endpoint, cancellationToken);
+        await _socket.ConnectAsync(options.Endpoint, options.HttpInvoker, cancellationToken);
     }
 
     public async Task SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)

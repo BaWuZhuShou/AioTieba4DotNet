@@ -1,8 +1,13 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Transport.WebSockets;
@@ -11,27 +16,80 @@ namespace AioTieba4DotNet.Tests.Governance.Behavior.Transport;
 
 internal sealed class LoopbackWebSocketPeer : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly HttpMessageInvoker _direct = new(new SocketsHttpHandler { UseProxy = false });
+    private readonly Dictionary<string, string> _headers = new(StringComparer.OrdinalIgnoreCase);
 
     internal LoopbackWebSocketPeer()
     {
-        using var reservation = new TcpListener(IPAddress.Loopback, 0);
-        reservation.Start();
-        var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        Options = TiebaWebSocketOptions.Default with { Endpoint = new Uri($"ws://127.0.0.1:{port}/") };
-        reservation.Stop();
         _listener.Start();
+        var address = (IPEndPoint)_listener.LocalEndpoint;
+        Endpoint = new UriBuilder(Uri.UriSchemeWs, address.Address.ToString(), address.Port).Uri;
     }
 
-    internal TiebaWebSocketOptions Options { get; }
+    internal Uri Endpoint { get; }
+    internal WebSocket Socket { get; private set; } = null!;
+    internal IReadOnlyDictionary<string, string> Headers => _headers;
 
-    internal async Task<WebSocket> AcceptAsync(CancellationToken cancellationToken)
+    internal ITiebaWebSocketConnection CreateConnection()
+        => new ClientWebSocketConnectionFactory(TiebaWebSocketOptions.Default with
+        {
+            Endpoint = Endpoint,
+            HttpInvoker = _direct
+        }).CreateConnection();
+
+    internal Task ConnectAsync(ITiebaWebSocketConnection connection, CancellationToken token)
+        => Task.WhenAll(AcceptAsync(token), connection.ConnectAsync(token));
+
+    private async Task AcceptAsync(CancellationToken token)
     {
-        var context = await _listener.GetContextAsync().WaitAsync(cancellationToken);
-        var accepted = await context.AcceptWebSocketAsync("chat").WaitAsync(cancellationToken);
-        return accepted.WebSocket;
+        var socket = await _listener.AcceptSocketAsync(token);
+        var stream = new NetworkStream(socket, ownsSocket: true);
+        try
+        {
+            var request = await ReadHandshakeAsync(stream, token);
+            foreach (var line in request.Split("\r\n", StringSplitOptions.RemoveEmptyEntries)[1..])
+            {
+                var colon = line.IndexOf(':', StringComparison.Ordinal);
+                _headers.Add(line[..colon], line[(colon + 1)..].Trim());
+            }
+
+            // RFC 6455 §4.2.2 指定的 Upgrade 应答。
+            var key = Encoding.ASCII.GetBytes(_headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+            var accept = Convert.ToBase64String(CryptographicOperations.HashData(HashAlgorithmName.SHA1, key));
+            var protocol = _headers["Sec-WebSocket-Protocol"];
+            var response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                           $"Sec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: {protocol}\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), token);
+            Socket = WebSocket.CreateFromStream(stream, isServer: true, protocol, TimeSpan.Zero);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
     }
 
-    public void Dispose() => _listener.Close();
+    private static async Task<string> ReadHandshakeAsync(NetworkStream stream, CancellationToken token)
+    {
+        var buffer = new byte[8192];
+        var length = 0;
+        while (length < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(length), token);
+            if (read == 0) throw new EndOfStreamException();
+            length += read;
+            if (buffer.AsSpan(0, length).EndsWith("\r\n\r\n"u8))
+                return Encoding.ASCII.GetString(buffer, 0, length);
+        }
+
+        throw new InvalidDataException("回环 WebSocket 握手超过 8192 字节。");
+    }
+
+    public void Dispose()
+    {
+        Socket?.Dispose();
+        _listener.Dispose();
+        _direct.Dispose();
+    }
 }
