@@ -90,7 +90,7 @@ internal sealed class TiebaWebSocketEngine(
     internal async Task SendAsync(WSReq req, CancellationToken cancellationToken = default)
     {
         var connection = await EnsureConnectedAsync(cancellationToken);
-        var data = req.Payload?.Data?.ToByteArray() ?? [];
+        var data = req.Payload?.Data.ToByteArray() ?? [];
         var buffer = frameCodec.Pack(data, req.Cmd, req.ReqId, accountProvider());
 
         try
@@ -170,6 +170,7 @@ internal sealed class TiebaWebSocketEngine(
             throw new ObjectDisposedException(nameof(TiebaWebSocketEngine));
         }
 
+        OperationCanceledException cancellation;
         try
         {
             await ConnectSocketAsync(connection, cancellationToken);
@@ -190,11 +191,12 @@ internal sealed class TiebaWebSocketEngine(
                 EnsureCurrent(connection);
                 connection.HeartbeatTask = Task.Run(() => HeartbeatLoopAsync(connection), CancellationToken.None);
             }
+
+            return;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
-            await ShutdownConnectionAsync(connection, false, null, CancellationToken.None);
-            throw;
+            cancellation = exception;
         }
         catch (TiebaWebSocketConnectionLostException exception)
         {
@@ -231,6 +233,9 @@ internal sealed class TiebaWebSocketEngine(
             throw await HandleUnavailableConnectionAsync(connection,
                 "WebSocket connect/handshake failed before the request pipeline became available.", exception);
         }
+
+        await ShutdownConnectionAsync(connection, false, null, CancellationToken.None);
+        ExceptionDispatchInfo.Throw(cancellation);
     }
 
     private void EnsureCurrent(TiebaWebSocketConnectionContext connection)
@@ -278,7 +283,7 @@ internal sealed class TiebaWebSocketEngine(
         }
         catch (Exception exception) when (exception is WebSocketException or IOException or InvalidOperationException)
         {
-            var failure = CreateConnectionLostException(
+            var failure = new TiebaWebSocketConnectionLostException(
                 $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.", exception);
             try
             {
@@ -312,7 +317,7 @@ internal sealed class TiebaWebSocketEngine(
         catch (Exception exception) when (exception is WebSocketException or IOException or InvalidOperationException)
         {
             // 路由器的故障由关闭方发布，保持既有发送边界的异常映射。
-            throw CreateConnectionLostException(
+            throw new TiebaWebSocketConnectionLostException(
                 $"WebSocket request {cmd} failed after transport selection; HTTP fallback is no longer safe.", exception);
         }
     }
@@ -602,7 +607,7 @@ internal sealed class TiebaWebSocketEngine(
         bool awaitListenTask = true,
         bool awaitHeartbeatTask = true)
     {
-        var failure = CreateConnectionLostException(message, exception);
+        var failure = new TiebaWebSocketConnectionLostException(message, exception);
         await ShutdownConnectionAsync(connection, false, failure, CancellationToken.None, awaitListenTask,
             awaitHeartbeatTask);
         return failure;
@@ -625,13 +630,6 @@ internal sealed class TiebaWebSocketEngine(
             not null when secondary == null => primary,
             _ => new AggregateException(primary, secondary)
         };
-    }
-
-    private static TiebaWebSocketConnectionLostException CreateConnectionLostException(string message,
-        Exception exception)
-    {
-        return exception as TiebaWebSocketConnectionLostException ?? new TiebaWebSocketConnectionLostException(message,
-            exception);
     }
 
     private bool TryGetOpenConnection(out TiebaWebSocketConnectionContext? connection)
@@ -665,9 +663,11 @@ internal sealed class TiebaWebSocketEngine(
     // 调用方持有 _syncRoot，停止登记和摘除必须先于任何取消回调。
     private bool TryDetach(TiebaWebSocketConnectionContext connection)
     {
-        if (!connection.TryBeginShutdown()) return false;
-        if (ReferenceEquals(_currentConnection, connection)) _currentConnection = null;
-        return true;
+        // 只有当前连接还未停止登记。旧连接的迟到故障不能摘除替代它的新连接。
+        if (!ReferenceEquals(_currentConnection, connection)) return false;
+        var owner = connection.TryBeginShutdown();
+        _currentConnection = null;
+        return owner;
     }
 
     private void ThrowIfDisposed()

@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Transport.WebSockets;
 
@@ -31,6 +32,8 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     internal Func<CancellationToken, Task>? OnConnect { get; init; }
     internal int LastRequestId { get; private set; }
     internal int LastCommand { get; private set; }
+    internal byte[] LastFrame { get; private set; } = [];
+    internal Channel<byte[]?> SubsequentFrames { get; } = Channel.CreateUnbounded<byte[]?>();
     internal TaskCompletionSource Receiving { get; } = new(Options);
     internal TaskCompletionSource Delaying { get; } = new(Options);
     internal TaskCompletionSource<WebSocketCloseStatus> Closing { get; } = new(Options);
@@ -64,6 +67,8 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         return this;
     }
 
+    internal void Abort() => _state = WebSocketState.Aborted;
+
     public async Task ConnectAsync(CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _connectCount);
@@ -79,6 +84,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         cancellationToken.ThrowIfCancellationRequested();
         LastCommand = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[1..]);
         LastRequestId = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[5..]);
+        LastFrame = buffer.ToArray();
         if (!Sent.TrySetResult()) SecondSent.TrySetResult();
         return SendCompletion;
     }
@@ -91,7 +97,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         if (!Receiving.TrySetResult())
         {
             ReadingNextFrame.TrySetResult();
-            return new TaskCompletionSource<byte[]?>(Options).Task.WaitAsync(cancellationToken);
+            return SubsequentFrames.Reader.ReadAsync(cancellationToken).AsTask();
         }
         return HoldBackgroundTasks ? Receive.Task : Receive.Task.WaitAsync(cancellationToken);
     }
