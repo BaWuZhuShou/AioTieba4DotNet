@@ -113,7 +113,10 @@ internal sealed class TiebaClientSession : IDisposable
         {
             await _webSocketWarmupLock.WaitAsync(cancellationToken);
             acquired = true;
-            ObjectDisposedException.ThrowIf(_warmupsStopped, this);
+            // 取消通知可能还没到达信号量，拒绝排队者前先核对其令牌。
+            var stopped = _warmupsStopped;
+            if (stopped) cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(stopped, this);
 
             var previousState = _stateStore.CaptureWebSocketState();
             _stateStore.SetWebSocketInitializing();

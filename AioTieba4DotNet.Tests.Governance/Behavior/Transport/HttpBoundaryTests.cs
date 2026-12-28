@@ -32,6 +32,6 @@ public sealed class HttpBoundaryTests
         {
             new("q", "a b"), new("sign", "c446da51be20b375e3b478ee0beea5ae")
         }, signed);
-        Assert.HasCount(1, fields);
+        CollectionAssert.AreEqual(new KeyValuePair<string, string>[] { new("q", "a b") }, fields);
     }
 }

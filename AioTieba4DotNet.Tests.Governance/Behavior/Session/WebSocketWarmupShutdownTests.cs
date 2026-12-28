@@ -71,6 +71,34 @@ public sealed class WebSocketWarmupShutdownTests
     }
 
     [TestMethod]
+    public async Task DisposedWarmupQueueHonorsCancellationBeforeCallbackRuns()
+    {
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { OnConnect = _ => resume.Task };
+        using var fixture = new WarmupFixture(connection);
+        using var caller = new CancellationTokenSource();
+        var before = fixture.Session.CurrentState;
+        var opening = fixture.Client.InitWebSocketAsync();
+        await connection.Connecting.Task.WaitAsync(Deadline);
+        var queued = fixture.Client.InitWebSocketAsync(caller.Token);
+        var other = fixture.Client.InitWebSocketAsync();
+        await Task.Run(fixture.Session.Dispose).WaitAsync(Deadline);
+
+        await PausedCancellation.RunAsync(caller, async () =>
+        {
+            Assert.IsFalse(queued.IsCompleted);
+            Assert.IsFalse(other.IsCompleted);
+            resume.SetResult();
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => opening.WaitAsync(Deadline));
+            await AssertCancelledAsync(queued, caller.Token);
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => other.WaitAsync(Deadline));
+        });
+
+        Assert.AreEqual(before, fixture.Session.CurrentState);
+        fixture.AssertSingleShutdown();
+    }
+
+    [TestMethod]
     public async Task ConcurrentDisposalsReturnBeforeConnectFailureAndPreserveItsCause()
     {
         using var resume = new ManualResetEventSlim();

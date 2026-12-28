@@ -40,14 +40,18 @@ public sealed class AccountInitializationTests
         await entered.Task.WaitAsync(timeout);
 
         // 首个工厂持有账户锁，第二个读者已观察到空值，必须在锁内重新检查。
-        var observed = Volatile.Read(ref cache);
-        secondMiss.Set();
-        Assert.IsNull(observed);
-        var second = account.Initialize<string>(ref cache, _ =>
-            throw new AssertFailedException("The second reader repeated initialization."));
-        Assert.AreEqual("baidutiebaappfixture", await first.WaitAsync(timeout));
-        Assert.AreSame(await first, second);
-        Assert.AreSame(second, cache);
+        var second = Task.Run(() =>
+        {
+            var observed = Volatile.Read(ref cache);
+            secondMiss.Set();
+            Assert.IsNull(observed);
+            return account.Initialize<string>(ref cache, _ =>
+                throw new AssertFailedException("The second reader repeated initialization."));
+        });
+        var values = await Task.WhenAll(first, second).WaitAsync(timeout);
+        Assert.AreEqual("baidutiebaappfixture", values[0]);
+        Assert.AreSame(values[0], values[1]);
+        Assert.AreSame(values[1], cache);
     }
 
     [TestMethod]

@@ -67,7 +67,9 @@ internal sealed class TiebaWebSocketEngine(
         {
             await _connectLock.WaitAsync(cancellationToken);
             acquired = true;
-            ThrowIfDisposed();
+            var disposed = _disposed;
+            if (disposed) cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(disposed, this);
             if (TryGetOpenConnection(out _)) return;
 
             if (TryGetCurrentConnection(out var staleConnection))

@@ -170,15 +170,19 @@ public sealed class ProtocProcessTests
             if (!process.Start()) return false;
             input = process.StandardInput;
             child = Process.GetProcessById(process.Id);
-            cancellation.Cancel();
             return true;
         });
 
         try
         {
             var pending = executor.GenerateAsync(BundledTool, _root.FullName, CreateTarget(), cancellation.Token);
+            Assert.IsNotNull(child);
+            Assert.IsFalse(child.HasExited);
+            Assert.IsFalse(pending.IsCompleted);
+            cancellation.Cancel();
             var error = await Assert.ThrowsAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(10)));
             Assert.AreEqual(cancellation.Token, error.CancellationToken);
+            Assert.IsTrue(pending.IsCanceled);
         }
         finally
         {

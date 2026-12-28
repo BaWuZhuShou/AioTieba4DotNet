@@ -6,6 +6,7 @@ using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Session;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Tests.Platform.Contracts;
 using AioTieba4DotNet.Transport.WebSockets;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -316,14 +317,17 @@ public sealed class WebSocketShutdownRaceTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task LateSendFailureKeepsAggregateAlreadyDeliveredToReaders(bool cancelSend)
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task LateSendFailureKeepsAggregateAlreadyDeliveredToReaders(bool cancelSend, bool cancelCaller)
     {
+        using var caller = new CancellationTokenSource();
         var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var connection = new ControlledWebSocketConnection { SendCompletion = send.Task, HoldBackgroundTasks = true };
         using var engine = CreateEngine(connection);
-        var request = engine.SendAsync(55, [1]);
+        var request = engine.SendAsync(55, [1], cancellationToken: caller.Token);
         await Task.WhenAll(connection.Sent.Task, connection.Receiving.Task, connection.Delaying.Task).WaitAsync(Timeout);
         var closing = engine.CloseAsync();
         await connection.Closing.Task.WaitAsync(Timeout);
@@ -335,6 +339,7 @@ public sealed class WebSocketShutdownRaceTests
         var aggregate = await Assert.ThrowsExactlyAsync<AggregateException>(() => closing.WaitAsync(Timeout));
         CollectionAssert.AreEqual(new Exception[] { close, background }, aggregate.InnerExceptions);
 
+        if (cancelCaller) caller.Cancel();
         if (cancelSend) send.SetCanceled();
         else send.SetException(new ObjectDisposedException("socket"));
         Assert.AreSame(aggregate, await Assert.ThrowsExactlyAsync<AggregateException>(() => request.WaitAsync(Timeout)));
@@ -489,6 +494,38 @@ public sealed class WebSocketShutdownRaceTests
         engine.Dispose();
         Assert.AreEqual(1, replacement.DisposeCount);
         Assert.AreEqual(0, replacement.CloseCount);
+    }
+
+    [TestMethod]
+    public async Task DisposedConnectQueueHonorsCancellationBeforeCallbackRuns()
+    {
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { OnConnect = _ => resume.Task };
+        using var engine = CreateEngine(connection);
+        using var caller = new CancellationTokenSource();
+        var opening = engine.ConnectAsync();
+        await connection.Connecting.Task.WaitAsync(Timeout);
+        var queued = engine.ConnectAsync(caller.Token);
+        var other = engine.ConnectAsync();
+        await Task.Run(engine.Dispose).WaitAsync(Timeout);
+
+        await PausedCancellation.RunAsync(caller, async () =>
+        {
+            Assert.IsFalse(queued.IsCompleted);
+            Assert.IsFalse(other.IsCompleted);
+            resume.SetResult();
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => opening.WaitAsync(Timeout));
+            var error = await Assert.ThrowsAsync<OperationCanceledException>(() => queued.WaitAsync(Timeout));
+            Assert.AreEqual(caller.Token, error.CancellationToken);
+            Assert.IsTrue(queued.IsCanceled);
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => other.WaitAsync(Timeout));
+        });
+
+        Assert.AreEqual(1, connection.CreateCount);
+        Assert.AreEqual(1, connection.ConnectCount);
+        Assert.AreEqual(0, connection.SendCount);
+        Assert.AreEqual(0, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
     }
 
     [TestMethod]

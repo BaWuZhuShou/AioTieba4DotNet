@@ -102,6 +102,8 @@ public sealed class ChatroomConnectionTests
         Assert.IsNull(tls.CertificateChainPolicy);
 
         using var tcp = options.CreateTcpClient();
+        using var secondTcp = options.CreateTcpClient();
+        Assert.AreNotSame(tcp, secondTcp);
         Assert.AreEqual(AddressFamily.InterNetwork, tcp.Client.AddressFamily);
         using var first = options.CreateTokenClient();
         using var second = options.CreateTokenClient();

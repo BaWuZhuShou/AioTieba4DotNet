@@ -68,7 +68,7 @@ public sealed class AsyncInitTests
         Assert.IsFalse(beforeRetry);
         Assert.AreSame(value, await state.GetAsync().WaitAsync(Timeout));
         Assert.IsTrue(state.IsValueCreated);
-        Assert.AreSame(value, await state.GetAsync());
+        Assert.AreSame(value, await state.GetAsync().WaitAsync(Timeout));
         Assert.AreEqual(2, loads);
     }
 }

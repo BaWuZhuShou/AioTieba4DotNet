@@ -6,6 +6,8 @@
 
 在干净检出的仓库根目录使用 .NET 11 SDK 和 Bash。直接运行本项目即可，无须预先构建解决方案或排除 WebSocket 用例。
 
+进程测试通过 `generator-target.txt` 定位同配置的生成器输出目录。主机需要能运行构建时复制到该目录的 x64 `protoc`。若工具缺失或无法启动，请按[生成器说明](../ProtoGenerator/README.md#生成和复核)核对平台和架构。
+
 ```bash
 unset TIEBA_ONLINE_ENABLED TIEBA_COVERAGE_REPORT
 dotnet test AioTieba4DotNet.Tests.Governance --configuration Release

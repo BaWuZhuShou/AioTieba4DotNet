@@ -46,9 +46,9 @@ public sealed class WebSocketFailureTests
     {
         var cancellation = new OperationCanceledException(new CancellationToken(true));
         var connection = new ControlledWebSocketConnection { OnConnect = _ => Task.FromException(cancellation) };
-        connection.Close.SetResult();
         using var engine = CreateEngine(connection);
         var request = engine.SendAsync(42, [1]);
+        await AssertOpeningWaitsForCloseAsync(connection, request);
         var observed = await Assert.ThrowsAsync<OperationCanceledException>(() => request.WaitAsync(Deadline));
         Assert.AreSame(cancellation, observed);
         Assert.AreEqual(cancellation.CancellationToken, observed.CancellationToken);
@@ -67,9 +67,9 @@ public sealed class WebSocketFailureTests
             OnConnect = _ => Task.FromCanceled(new CancellationToken(true)),
             DisposeFailure = release
         };
-        connection.Close.SetResult();
         using var engine = CreateEngine(connection);
         var request = engine.SendAsync(42, [1]);
+        await AssertOpeningWaitsForCloseAsync(connection, request);
         Assert.AreSame(release, await Assert.ThrowsExactlyAsync<IOException>(() => request.WaitAsync(Deadline)));
         Assert.IsTrue(request.IsFaulted);
         Assert.AreEqual(0, connection.SendCount);
@@ -198,6 +198,20 @@ public sealed class WebSocketFailureTests
                 connection.SendCompletion = Task.FromException(failure);
                 connection.Heartbeat.SetResult();
             }, failure, heartbeat: true);
+        }
+    }
+
+    private static async Task AssertOpeningWaitsForCloseAsync(ControlledWebSocketConnection connection, Task request)
+    {
+        try
+        {
+            Assert.AreEqual(WebSocketCloseStatus.InternalServerError, await connection.Closing.Task.WaitAsync(Deadline));
+            Assert.IsFalse(request.IsCompleted);
+            Assert.AreEqual(0, connection.DisposeCount);
+        }
+        finally
+        {
+            connection.Close.TrySetResult();
         }
     }
 

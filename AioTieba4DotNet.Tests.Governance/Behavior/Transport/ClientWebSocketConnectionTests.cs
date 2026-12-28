@@ -58,6 +58,7 @@ public sealed class ClientWebSocketConnectionTests
 
         var closing = connection.CloseAsync(WebSocketCloseStatus.PolicyViolation, "fixture policy", token);
         var request = await peer.Socket.ReceiveAsync(new byte[1], token);
+        Assert.IsFalse(closing.IsCompleted);
         await peer.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, token);
         await closing;
         Assert.AreEqual(WebSocketMessageType.Close, request.MessageType);
