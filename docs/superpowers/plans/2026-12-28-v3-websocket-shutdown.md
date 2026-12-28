@@ -60,7 +60,7 @@ git commit -m "$subject" -- "${files[@]}" && git status --porcelain -uall
 - Consumes: `Task CloseAsync(CancellationToken cancellationToken = default)`，`void FailPending(Exception exception)` 与 `void Complete(Exception? exception = null)`。
 - Produces: 保留 `Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true, CancellationToken cancellationToken = default)`。无独立故障时以现有连接丢失类型结束所有未决请求。
 
-- [ ] **1. 用 GracefulCloseEndsPendingRequestsAndDrainsPush 替代正常关闭的旧断言，保留重复关闭和后续重连检查**
+- [x] **1. 用 GracefulCloseEndsPendingRequestsAndDrainsPush 替代正常关闭的旧断言，保留重复关闭和后续重连检查**
 
 ```csharp
 await closing.WaitAsync(exchange.Deadline);
@@ -69,13 +69,13 @@ Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
 Assert.AreEqual(1, connection.DisposeCount);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests"`。旧版应因请求仍在等待而失败，用完成状态或有上限的等待来定位，不能由兜底取消制造通过。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests"`。旧版应因请求仍在等待而失败，用完成状态或有上限的等待来定位，不能由兜底取消制造通过。
 
-- [ ] **3. 完成本项行为验证。** 先断言关闭期间请求仍在等待。无故障路径先使未决请求失败，再正常完成推送。更新等待后台退出用例，覆盖多个请求、已取消者及缓冲推送耗尽。保持原故障聚合路径。
+- [x] **3. 完成本项行为验证。** 先断言关闭期间请求仍在等待。无故障路径先使未决请求失败，再正常完成推送。更新等待后台退出用例，覆盖多个请求、已取消者及缓冲推送耗尽。保持原故障聚合路径。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
+- [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='fix: 正常关闭 WebSocket 时结束所有未决请求'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: 正常关闭 WebSocket 时结束所有未决请求'`
 
 ### Task 2: 关闭被取消时仍完成终结
 
@@ -87,7 +87,7 @@ Assert.AreEqual(1, connection.DisposeCount);
 - Consumes: `Task CloseAsync(WebSocketCloseStatus closeStatus, string statusDescription, CancellationToken cancellationToken)` 和 `Task<Exception?> ObserveBackgroundTaskAsync(Task? task, CancellationToken cancellationToken, bool shouldAwait)`。
 - Produces: 引擎 `CloseAsync` 保留调用方令牌，后台观察仍按关闭、监听、心跳顺序。释放异常按设计追加。
 
-- [ ] **1. 用 CanceledCloseCleansUpBeforeReturning 替换第二条旧断言，并补独立取消及多故障组合**
+- [x] **1. 用 CanceledCloseCleansUpBeforeReturning 替换第二条旧断言，并补独立取消及多故障组合**
 
 ```csharp
 var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
@@ -97,13 +97,13 @@ Assert.AreEqual(1, connection.DisposeCount);
 Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests"`。原实现的释放次数仍为 0，请求和推送未结束。不得通过测试清理弥补生产释放。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests"`。原实现的释放次数仍为 0，请求和推送未结束。不得通过测试清理弥补生产释放。
 
-- [ ] **3. 完成本项行为验证。** 把关闭取消作为待传播结果。先完成适用的后台观察、请求失败、推送完成、释放，再传播。分别固定预取消有无连接、晚取消、意外错误、释放失败、独立请求先取消和取消叠加后台故障的终态，检查异常对象及顺序。
+- [x] **3. 完成本项行为验证。** 把关闭取消作为待传播结果。先完成适用的后台观察、请求失败、推送完成、释放，再传播。分别固定预取消有无连接、晚取消、意外错误、释放失败、独立请求先取消和取消叠加后台故障的终态，检查异常对象及顺序。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
+- [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='fix: WebSocket 关闭被取消时完成清理并保留原令牌'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: WebSocket 关闭被取消时完成清理并保留原令牌'`
 
 ### Task 3: 关闭竞争和新旧连接隔离
 
@@ -115,7 +115,7 @@ Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
 - Consumes: `bool TryBeginShutdown()`、`TaskCompletionSource<WSRes> RegisterPending(int reqId)`、`void Dispose()`。
 - Produces: 建立旧路由登记与停止登记的线性顺序，可用 `void StopAccepting()` 或等价的上下文内操作。新连接保持独立。
 
-- [ ] **1. 用 LateRegistrationCannotOutliveShutdown 和 OldCloseCannotDetachReplacement 验证竞争**
+- [x] **1. 用 LateRegistrationCannotOutliveShutdown 和 OldCloseCannotDetachReplacement 验证竞争**
 
 ```csharp
 Assert.ThrowsExactly<TiebaWebSocketConnectionLostException>(() => oldRouter.RegisterPending(92));
@@ -123,13 +123,13 @@ Assert.AreEqual(1, oldConnection.DisposeCount);
 Assert.AreEqual(0, replacement.DisposeCount);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdown"`。在修改前用现有路由器复现关闭后仍能登记的行为。先验证业务失败，再引入新成员。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdown"`。在修改前用现有路由器复现关闭后仍能登记的行为。先验证业务失败，再引入新成员。
 
-- [ ] **3. 完成本项行为验证。** 同步释放、关闭与后台故障共享所有权。通过信号暂停登记、关闭及新的连接建立，覆盖旧连接后到、先回复、取消竞争、监听与心跳争抢、重复释放和后台自等待。分离同步锁与异步等待，禁止丢失成功结果或复活旧连接。
+- [x] **3. 完成本项行为验证。** 同步释放、关闭与后台故障共享所有权。通过信号暂停登记、关闭及新的连接建立，覆盖旧连接后到、先回复、取消竞争、监听与心跳争抢、重复释放和后台自等待。分离同步锁与异步等待，禁止丢失成功结果或复活旧连接。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
+- [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='fix: 统一 WebSocket 关闭所有权并隔离新旧连接'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='fix: 统一 WebSocket 关闭所有权并隔离新旧连接'`
 
 ### Task 4: 验证调度不重放并更新关闭台账
 
@@ -141,7 +141,7 @@ Assert.AreEqual(0, replacement.DisposeCount);
 - Consumes: `Task<TResult> ExecuteAsync<TResult>(TiebaOperationDescriptor<TResult> descriptor, CancellationToken cancellationToken = default)` 和前述受控连接。
 - Produces: `WebSocketShutdownRoutingTests` 在真实引擎边界驱动调度，台账保留与 Python 的差异。
 
-- [ ] **1. 在 Auto 与 WebSocketOnly 下执行 ShutdownAfterSendDoesNotReplay**
+- [x] **1. 在 Auto 与 WebSocketOnly 下执行 ShutdownAfterSendDoesNotReplay**
 
 ```csharp
 await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => result.WaitAsync(deadline));
@@ -149,10 +149,29 @@ Assert.AreEqual(1, connection.SendCount);
 Assert.AreEqual(0, http.SendCount);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests|FullyQualifiedName~TransportRoutingTests|FullyQualifiedName~WebSocketShutdown"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~WebSocketShutdownTests|FullyQualifiedName~TransportRoutingTests|FullyQualifiedName~WebSocketShutdown"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 通过调度器实际发送一次后关闭，覆盖正常与取消，不可仅在委托里手动抛异常。验证建立前不可用仍按原条件回退。隔离副本分别撤去正常请求通知、取消清理并确认断言失败，恢复对照后跑 Debug、Release。更新台账和相关用户说明，执行文档构建及链接校验。
+- [x] **3. 完成本项行为验证。** 通过调度器实际发送一次后关闭，覆盖正常与取消，不可仅在委托里手动抛异常。验证建立前不可用仍按原条件回退。隔离副本分别撤去正常请求通知、取消清理并确认断言失败，恢复对照后跑 Debug、Release。更新台账和相关用户说明，执行文档构建及链接校验。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
+- [x] **4. 复验。** 同一筛选全通过，核查各任务终态与调用次数，完整 Governance 保持通过。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 验证关闭后不重放并更新生命周期对齐记录'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证关闭后不重放并更新生命周期对齐记录'`
+
+## 阶段实测
+
+下表记录各项实施与独立审查后的源码版本。主会话按已核验的源码提交，再以提交差异做独立审查。通过后才进入下一项，计划勾选和实测记录统一在阶段末归档。每行来自单次 Release 离线采集，报告另行复核。
+
+| 任务 | 提交 | Governance 通过数 | 行命中 | 分支命中 | 全仓门槛 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 · 正常关闭结算所有已发请求 | `f77b8e4` | 442 | 5056/8259 | 1156/2543 | 失败，退出 1 |
+| 2 · 关闭被取消时仍完成终结 | `4d2cd9c` | 455 | 5077/8280 | 1174/2561 | 失败，退出 1 |
+| 3 · 关闭竞争和新旧连接隔离 | `d27c563` | 488 | 5222/8352 | 1221/2583 | 失败，退出 1 |
+| 4 · 验证调度不重放并更新关闭台账 | `49da3e1` | 494 | 5237/8352 | 1225/2583 | 失败，退出 1 |
+
+关闭测试先在旧实现上复现正常关闭后请求仍在等待、取消关闭后跳过清理两项故障，再验证多个请求、先到的回复、个人取消、缓冲推送和多种故障。关闭清理固定按底层关闭、监听、心跳收集错误。底层响应关闭者取消时，释放后仍向关闭者传播原令牌。连接、引擎和路由器的行分母较基线分别变化 +29、+48、+15，分支分母分别变化 +6、+32、+2，来源是发送排队退出、关闭所有权、错误收集和停止登记。PDB 复核发现局部清理函数曾有 7 个位置未采集，改用显式静态方法后均已计入。
+
+第一轮审查在 `4d40502` 后发现已结算结果会被迟到的发送异常覆盖、排队发送可能悬挂，以及快速检查可能误用旧连接。通过 `3bc7ce6` 和 `d27c563` 两轮修正与独立复审，覆盖先收到回复、独立取消、异步发送延迟、关闭与释放叠加错误。实际适配器的发送锁竞争提前至本阶段，用本机回环验证。心跳循环退出的命中曾随调度变化，交给第二阶段任务 1 用明确信号验证。回环临时端口的预约与重绑问题交给第二阶段任务 2。
+
+在 `49da3e1`，调度测试对 `Auto`、`WebSocketOnly` 分别验证两种关闭路径，实际握手一帧、业务一帧，HTTP 零次。建立失败的独立对照只在 `Auto` 下回退一次。两个隔离副本分别撤销正常通知和取消清理，各检出两项回归，恢复后各 4/4 通过。Debug 与 Release 解决方案分别通过 494 项离线测试，89 项在线用例均因未启用而跳过。维护分析维持 411 条原有诊断。文档 19 页，820 个站内链接，310 个锚点，零坏链。
+
+审查后在 `eb9c6cf` 补充关闭取消并伴随独立故障时的异常类型，复验对应测试 2/2 通过并重建文档站。本阶段 Release 报告覆盖库和生成器 360 个手写源文件，报告校验 40/40。副本中仅把一个已命中分支改为未命中即可触发配对校验失败，原始报告哈希不变。全仓仍缺 3,115 行和 1,358 个分支，门槛失败。后续按第二至四阶段追踪，不合并各次报告。
