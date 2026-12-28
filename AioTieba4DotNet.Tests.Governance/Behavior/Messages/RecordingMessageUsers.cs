@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +14,7 @@ internal sealed class RecordingMessageUsers(long panelUserId) : IMessageUserQuer
     internal List<string> Calls { get; } = [];
     internal UserInfo SelfInfo { get; init; } = new() { UserId = 1, UserName = "self" };
     internal Queue<UserInfoPf> Profiles { get; } = new();
+    internal Action? BeforeProfileReturn { get; init; }
     internal List<CancellationToken> QueryTokens { get; } = [];
     internal CancellationToken PanelToken { get; private set; }
 
@@ -34,6 +36,7 @@ internal sealed class RecordingMessageUsers(long panelUserId) : IMessageUserQuer
     {
         Calls.Add($"profile:{userId}");
         QueryTokens.Add(cancellationToken);
+        BeforeProfileReturn?.Invoke();
         return Task.FromResult(Profiles.Dequeue());
     }
 }

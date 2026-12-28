@@ -20,12 +20,14 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
         Func<CancellationToken, Task>? BeforeReply)> _steps = new();
 
     internal int ConnectionCount { get; private set; }
+    internal List<(int Command, bool Encrypt, byte[] Data, CancellationToken Token)> Requests { get; } = [];
 
     public SessionAccount? Account { get; private set; }
 
-    internal TiebaClientSession CreateSession(ForumLookupTestTransport transport)
+    internal TiebaClientSession CreateSession(ForumLookupTestTransport transport,
+        TiebaTransportMode mode = TiebaTransportMode.Auto)
     {
-        var options = new TiebaOptions { Bduss = new string('b', 192) };
+        var options = new TiebaOptions { Bduss = new string('b', 192), TransportMode = mode };
         return new TiebaClientSession(options, new HttpCore(options, transport.CreateClient("messages")), this);
     }
 
@@ -46,6 +48,7 @@ internal sealed class MessageTestWebSocket : ITiebaWsCore
     public async Task<WSRes> SendAsync(int cmd, byte[] data, bool encrypt = true,
         CancellationToken cancellationToken = default)
     {
+        Requests.Add((cmd, encrypt, data, cancellationToken));
         var step = _steps.Dequeue();
         Assert.AreEqual(step.Command, cmd);
         var response = step.Respond(data).ToByteString();

@@ -212,6 +212,27 @@ public sealed class ChatroomFlowTests
     }
 
     [TestMethod]
+    public async Task DefaultSenderValidatesMissingSelfInfoBeforeObservingLateCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        // 最后一次资料查询返回前取消。即使前置校验退化，连接也会收到已取消的令牌。
+        var users = new RecordingMessageUsers(0) { SelfInfo = null!, BeforeProfileReturn = cancellation.Cancel };
+        using var client = new ChatroomClient(users);
+        client.Session.UpdateClientIdentifiers("client", "sample");
+        client.ExpectLevel();
+        users.Profiles.Enqueue(Profile("name", "portrait"));
+        var messages = new MessagesModule(new MessagesProtocol(new TiebaOperationDispatcher(client.Session), users));
+
+        await AssertArgumentAsync<ArgumentNullException>(
+            messages.SendChatroomMessageAsync(37, 42, Text, [9], cancellationToken: cancellation.Token), "selfInfo");
+
+        Assert.IsTrue(cancellation.IsCancellationRequested);
+        Assert.AreEqual(cancellation.Token, users.QueryTokens.Last());
+        client.AssertCalls("self", "level", "profile:9");
+        client.Transport.AssertComplete(LevelPath);
+    }
+
+    [TestMethod]
     public async Task MissingSampleIdIsRejectedBeforeConnecting()
     {
         var boundary = new RejectChatroomIo();
@@ -265,7 +286,7 @@ public sealed class ChatroomFlowTests
     private sealed class ChatroomClient : IDisposable
     {
         internal ForumLookupTestTransport Transport { get; } = new();
-        internal RecordingMessageUsers Users { get; } = new(0);
+        internal RecordingMessageUsers Users { get; }
         private MessageTestWebSocket Socket { get; } = new();
         internal TiebaClientSession Session { get; }
         internal SessionAccount Account => Socket.Account!;
@@ -274,8 +295,9 @@ public sealed class ChatroomFlowTests
         internal CancellationToken SendToken { get; private set; }
         internal ChatroomSendRequest Sent { get; private set; } = null!;
 
-        internal ChatroomClient()
+        internal ChatroomClient(RecordingMessageUsers? users = null)
         {
+            Users = users ?? new RecordingMessageUsers(0);
             Session = Socket.CreateSession(Transport);
             Messages = new MessagesModule(new MessagesProtocol(new TiebaOperationDispatcher(Session), Users,
                 (request, token) =>
