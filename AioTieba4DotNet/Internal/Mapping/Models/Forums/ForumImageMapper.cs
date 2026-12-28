@@ -17,7 +17,16 @@ internal static class ForumImageMapper
         ArgumentNullException.ThrowIfNull(data);
 
         var format = ParseFormat(contentType);
-        if (!TryGetSize(data, format, out var width, out var height) || width <= 0 || height <= 0)
+        int width;
+        int height;
+        var hasSize = format switch
+        {
+            ForumImageFormat.Png => TryGetPngSize(data, out width, out height),
+            ForumImageFormat.Bmp => TryGetBmpSize(data, out width, out height),
+            // ParseFormat 拒绝未知格式，剩下的只有 JPEG。
+            _ => TryGetJpegSize(data, out width, out height)
+        };
+        if (!hasSize)
             return new ForumImage();
 
         return new ForumImage { Data = data, Format = format, Width = width, Height = height };
@@ -37,17 +46,6 @@ internal static class ForumImageMapper
             return ForumImageFormat.Bmp;
 
         throw new TiebaProtocolException($"Expected jpeg, png or bmp, got '{contentType ?? string.Empty}'.");
-    }
-
-    private static bool TryGetSize(byte[] data, ForumImageFormat format, out int width, out int height)
-    {
-        return format switch
-        {
-            ForumImageFormat.Png => TryGetPngSize(data, out width, out height),
-            ForumImageFormat.Bmp => TryGetBmpSize(data, out width, out height),
-            ForumImageFormat.Jpeg => TryGetJpegSize(data, out width, out height),
-            _ => Fail(out width, out height)
-        };
     }
 
     private static bool TryGetPngSize(byte[] data, out int width, out int height)
@@ -125,12 +123,5 @@ internal static class ForumImageMapper
     private static int ReadInt32BigEndian(byte[] data, int offset)
     {
         return (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
-    }
-
-    private static bool Fail(out int width, out int height)
-    {
-        width = 0;
-        height = 0;
-        return false;
     }
 }
