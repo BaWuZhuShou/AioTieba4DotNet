@@ -18,20 +18,20 @@ internal static class PausedCancellation
         using var registration = caller.Token.Register(() =>
         {
             entered.SetResult();
-            if (!resume.Wait(TimeSpan.FromSeconds(30))) throw new TimeoutException();
+            if (!resume.Wait(TimeSpan.FromSeconds(30), CancellationToken.None)) throw new TimeoutException();
         });
         var cancellation = caller.CancelAsync();
         try
         {
-            await entered.Task.WaitAsync(Timeout);
+            await entered.Task.WaitAsync(Timeout, CancellationToken.None);
             Assert.IsTrue(caller.IsCancellationRequested);
-            await Task.Run(whilePaused).WaitAsync(Timeout);
+            await Task.Run(whilePaused, CancellationToken.None).WaitAsync(Timeout, CancellationToken.None);
             Assert.IsFalse(cancellation.IsCompleted);
         }
         finally
         {
             resume.Set();
-            await cancellation.WaitAsync(Timeout);
+            await cancellation.WaitAsync(Timeout, CancellationToken.None);
         }
     }
 }

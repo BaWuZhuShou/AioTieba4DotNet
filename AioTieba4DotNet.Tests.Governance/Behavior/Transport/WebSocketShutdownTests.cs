@@ -736,7 +736,7 @@ public sealed class WebSocketShutdownTests
             Engine = new TiebaWebSocketEngine(() => null, new(), new(), Connection, TiebaWebSocketOptions.Default,
                 Connection);
             Request = Engine.SendAsync(42, [1], cancellationToken: _caller.Token);
-            _reader = Engine.ListenAsync(_pushCaller.Token).GetAsyncEnumerator();
+            _reader = Engine.ListenAsync(_pushCaller.Token).GetAsyncEnumerator(CancellationToken.None);
             Push = _reader.MoveNextAsync().AsTask();
         }
 
@@ -771,7 +771,8 @@ public sealed class WebSocketShutdownTests
         internal async Task CancelPushAsync()
         {
             _pushCaller.Cancel();
-            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => Push.WaitAsync(Timeout));
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                Push.WaitAsync(Timeout, CancellationToken.None));
             Assert.AreEqual(_pushCaller.Token, canceled.CancellationToken);
             Assert.IsTrue(Push.IsCanceled);
         }
@@ -783,13 +784,14 @@ public sealed class WebSocketShutdownTests
                 _caller.Cancel();
                 _pushCaller.Cancel();
                 Connection.Close.TrySetResult();
-                Connection.Receive.TrySetCanceled();
-                Connection.Heartbeat.TrySetCanceled();
+                Connection.Receive.TrySetCanceled(CancellationToken.None);
+                Connection.Heartbeat.TrySetCanceled(CancellationToken.None);
                 Engine.Dispose();
 
                 // 正文已逐个断言终态。清理只等待两个读取者退出，不能重复抛出预期故障或取消。
                 var readers = Task.WhenAll(Request, Push);
-                await readers.WaitAsync(Timeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await readers.WaitAsync(Timeout, CancellationToken.None)
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 Assert.IsTrue(readers.IsCompleted);
                 await _reader.DisposeAsync();
             }

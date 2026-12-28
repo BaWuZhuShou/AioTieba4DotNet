@@ -287,18 +287,18 @@ public sealed class WebSocketPendingRequestTests
     private static async Task AssertUnclaimedReplyAsync(TiebaWebSocketEngine engine,
         ControlledWebSocketConnection connection, int id)
     {
-        await using var reader = engine.ListenAsync().GetAsyncEnumerator();
+        await using var reader = engine.ListenAsync(CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
         var push = reader.MoveNextAsync().AsTask();
         connection.Receive.SetResult(new TiebaWebSocketFrameCodec().Pack([7, 8], 61, id, null));
-        await connection.ReadingNextFrame.Task.WaitAsync(Timeout);
+        await connection.ReadingNextFrame.Task.WaitAsync(Timeout, CancellationToken.None);
         connection.Close.SetResult();
-        await engine.CloseAsync().WaitAsync(Timeout);
+        await engine.CloseAsync(CancellationToken.None).WaitAsync(Timeout, CancellationToken.None);
 
-        Assert.IsTrue(await push.WaitAsync(Timeout));
+        Assert.IsTrue(await push.WaitAsync(Timeout, CancellationToken.None));
         Assert.AreEqual(61, reader.Current.Cmd);
         Assert.AreEqual(id, reader.Current.ReqId);
         CollectionAssert.AreEqual(new byte[] { 7, 8 }, reader.Current.Payload.Data.ToByteArray());
-        Assert.IsFalse(await reader.MoveNextAsync().AsTask().WaitAsync(Timeout));
+        Assert.IsFalse(await reader.MoveNextAsync().AsTask().WaitAsync(Timeout, CancellationToken.None));
         Assert.AreEqual(1, connection.SendCount);
         Assert.AreEqual(1, connection.CreateCount);
         Assert.AreEqual(1, connection.CloseCount);

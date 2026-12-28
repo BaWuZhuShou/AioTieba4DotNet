@@ -205,7 +205,8 @@ public sealed class WebSocketFailureTests
     {
         try
         {
-            Assert.AreEqual(WebSocketCloseStatus.InternalServerError, await connection.Closing.Task.WaitAsync(Deadline));
+            Assert.AreEqual(WebSocketCloseStatus.InternalServerError,
+                await connection.Closing.Task.WaitAsync(Deadline, CancellationToken.None));
             Assert.IsFalse(request.IsCompleted);
             Assert.AreEqual(0, connection.DisposeCount);
         }

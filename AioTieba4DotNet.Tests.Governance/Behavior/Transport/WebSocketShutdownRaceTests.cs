@@ -283,12 +283,13 @@ public sealed class WebSocketShutdownRaceTests
     private static async Task<int> SettleBeforeSendReturnsAsync(ControlledWebSocketConnection connection,
         CancellationTokenSource caller, bool replyWins)
     {
-        await Task.WhenAll(connection.Sent.Task, connection.Receiving.Task).WaitAsync(Timeout);
+        await Task.WhenAll(connection.Sent.Task, connection.Receiving.Task)
+            .WaitAsync(Timeout, CancellationToken.None);
         var id = connection.LastRequestId;
         if (replyWins)
         {
             connection.Receive.SetResult(new TiebaWebSocketFrameCodec().Pack([7], 51, id, null));
-            await connection.ReadingNextFrame.Task.WaitAsync(Timeout);
+            await connection.ReadingNextFrame.Task.WaitAsync(Timeout, CancellationToken.None);
         }
         else
         {

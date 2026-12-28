@@ -224,7 +224,8 @@ public sealed class WebSocketWarmupShutdownTests
 
     private static async Task AssertCancelledAsync(Task task, CancellationToken caller)
     {
-        var failure = await Assert.ThrowsAsync<OperationCanceledException>(() => task.WaitAsync(Deadline));
+        var failure = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            task.WaitAsync(Deadline, CancellationToken.None));
         Assert.IsTrue(task.IsCanceled);
         Assert.AreEqual(caller, failure.CancellationToken);
     }
