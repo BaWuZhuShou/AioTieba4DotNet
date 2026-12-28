@@ -17,7 +17,16 @@
         <ItemGroup>
             <_OnlineProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AioTieba4DotNet.Tests.Online'" />
             <_LibraryProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AioTieba4DotNet'" />
+            <_GeneratorTarget Include="@(ReferenceCopyLocalPaths)"
+                              Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference'
+                                         And '%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'ProtoGenerator.dll'" />
         </ItemGroup>
+        <!-- protoc 位于本轮引用的生成器原始输出目录，未复制到测试目录。 -->
+        <Error Condition="'@(_GeneratorTarget->Count())' != '1' Or !Exists('@(_GeneratorTarget)')"
+               Text="Expected one ProtoGenerator assembly for $(Configuration), got '@(_GeneratorTarget)'." />
+        <WriteLinesToFile File="$(TargetDir)generator-target.txt" Lines="@(_GeneratorTarget->'%(FullPath)')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+
         <Error Condition="'@(_OnlineProject->Count())' != '1'"
                Text="Expected one Online dependency for $(Configuration), got '@(_OnlineProject)'." />
         <Error Condition="'%(_OnlineProject.BuildReference)' == 'false' Or '%(_OnlineProject.ReferenceOutputAssembly)' != 'false'

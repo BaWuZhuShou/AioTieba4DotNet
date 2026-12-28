@@ -3,10 +3,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using AioTieba4DotNet.Tests.Platform.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ProtoGenerator;
 
@@ -21,9 +19,16 @@ public sealed class ProtocProcessTests
     {
         get
         {
-            var configuration = typeof(ProtoGeneratorApp).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!;
-            return Path.Combine(RepositoryPaths.GetProjectDirectory("ProtoGenerator"), "bin",
-                configuration.Configuration, "net11.0", OperatingSystem.IsWindows() ? "protoc.exe" : "protoc");
+            var manifest = Path.Combine(AppContext.BaseDirectory, "generator-target.txt");
+            var targets = File.ReadAllLines(manifest);
+            Assert.HasCount(1, targets, manifest);
+            var target = targets[0];
+            Assert.IsTrue(Path.IsPathFullyQualified(target), manifest);
+            Assert.AreEqual("ProtoGenerator.dll", Path.GetFileName(target), manifest);
+            Assert.IsTrue(File.Exists(target), target);
+            var tool = Path.Combine(Path.GetDirectoryName(target)!, OperatingSystem.IsWindows() ? "protoc.exe" : "protoc");
+            Assert.IsTrue(File.Exists(tool), tool);
+            return tool;
         }
     }
 
