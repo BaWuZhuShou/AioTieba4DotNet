@@ -1,14 +1,10 @@
-﻿using System.Text.RegularExpressions;
-
-namespace AioTieba4DotNet.Models.Contents;
+﻿namespace AioTieba4DotNet.Models.Contents;
 
 /// <summary>
 ///     图像碎片
 /// </summary>
-public partial class FragImage : IFrag
+public class FragImage : IFrag
 {
-    private static readonly Regex ImageHashExp = MyRegex();
-
     /// <summary>
     ///     小图链接 宽720px 一定是静态图
     /// </summary>
@@ -68,9 +64,6 @@ public partial class FragImage : IFrag
             { "show_height", ShowHeight }
         };
     }
-
-    [GeneratedRegex("/([a-z0-9]{32,})\\.")]
-    private static partial Regex MyRegex();
 
     /// <summary>
     ///     格式设置成员

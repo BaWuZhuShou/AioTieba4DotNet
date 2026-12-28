@@ -83,9 +83,4 @@ public class Content
 
         return sb.ToString();
     }
-
-    private static void SetFragsIndex(List<IFrag> frags)
-    {
-        for (var i = 0; i < frags.Count; i++) frags[i].Index = i;
-    }
 }
