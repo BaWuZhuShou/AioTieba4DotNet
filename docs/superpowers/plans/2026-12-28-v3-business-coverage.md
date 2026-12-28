@@ -60,7 +60,7 @@ git commit -m "$subject" -- "${files[@]}" && git status --porcelain -uall
 - Consumes: `Task<WsMsgGroups> GetGroupMessagesAsync(IReadOnlyList<long> groupIds, int getType, CancellationToken cancellationToken = default)`，`JObject ParseJsonBody(string body, string codeField = "error_code", string msgField = "error_msg")`。
 - Produces: 用 `MessageRequestTests` 检查提及、回复、群消息、预热和公共错误解析。
 
-- [ ] **1. ShortCursorListPadsOnlyMissingIds 检查两个群只有一个游标的请求**
+- [x] **1. ShortCursorListPadsOnlyMissingIds 检查两个群只有一个游标的请求**
 
 ```csharp
 Assert.AreEqual(202003, command);
@@ -68,13 +68,13 @@ CollectionAssert.AreEqual(new long[] { 7, 0 }, lastIds);
 Assert.AreEqual(1, sent);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Messages"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Messages"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖原始请求、重载、空账号、分页、初始化和公共错误字段有无、读取失败与游标更新顺序。隔离每个客户端的合成会话。
+- [x] **3. 完成本项行为验证。** 覆盖原始请求、重载、空账号、分页、初始化和公共错误字段有无、读取失败与游标更新顺序。隔离每个客户端的合成会话。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐消息读取和初始化请求的离线契约'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐消息读取和初始化请求的离线契约'`
 
 ### Task 2: 贴吧关系与接口缺省行为
 
@@ -86,20 +86,20 @@ Assert.AreEqual(1, sent);
 - Consumes: `Task<bool> SignAsync(string fname, CancellationToken cancellationToken = default)`、`Task<int> GetCidAsync(ulong fid, string cname = "", CancellationToken cancellationToken = default)`。
 - Produces: 仅实现必需成员的 `IForumProtocol` 测试对象和真实 `ForumModule` 用例。
 
-- [ ] **1. DefaultForumMethodsRejectSynchronously 与 ForumLookupDoesNotCacheFailures 保护异常时机**
+- [x] **1. DefaultForumMethodsRejectSynchronously 与 ForumLookupDoesNotCacheFailures 保护异常时机**
 
 ```csharp
 Assert.ThrowsExactly<NotSupportedException>(() => { _ = defaults.GetCidAsync(17UL); });
 Assert.AreEqual(2, lookupsAfterFailureAndRetry);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Forums"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Forums"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 逐一调用全部 22 个默认实现并核对异常。覆盖实际认证、查询、关注、旧新版列表、签名和签到。核对缺失数据、空值、认证先后和服务错误对缓存的影响。
+- [x] **3. 完成本项行为验证。** 逐一调用全部 22 个默认实现并核对异常。覆盖实际认证、查询、关注、旧新版列表、签名和签到。核对缺失数据、空值、认证先后和服务错误对缓存的影响。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 验证贴吧关系请求及缺省接口的拒绝行为'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证贴吧关系请求及缺省接口的拒绝行为'`
 
 ### Task 3: 贴吧查询、图像与列表
 
@@ -111,7 +111,7 @@ Assert.AreEqual(2, lookupsAfterFailureAndRetry);
 - Consumes: `Task<ForumImageBytes> GetImageBytesAsync(string imageUrl, CancellationToken cancellationToken = default)`、`Task<RoomList> RequestAsync(ulong fid, CancellationToken cancellationToken = default)`。
 - Produces: 真实贴吧查询和图片下载经过内存处理器。
 
-- [ ] **1. RoomQueryPreservesForumIdAndOrigin 断言房间查询和缺失列表**
+- [x] **1. RoomQueryPreservesForumIdAndOrigin 断言房间查询和缺失列表**
 
 ```csharp
 Assert.AreEqual("/c/f/chat/getRoomListByFid", uri.AbsolutePath);
@@ -119,13 +119,13 @@ Assert.AreEqual("frs", form["call_from"]);
 Assert.AreEqual("17", form["fid"]);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Forums"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Forums"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 核对图像内容类型空与失败、搜索参数、吧名与 ID、HTTP/WS 读取、排行与统计、推荐状态和空列表。复核 ForumProtocol、ForumModule 剩余位置，不提前改变映射规则。
+- [x] **3. 完成本项行为验证。** 核对图像内容类型空与失败、搜索参数、吧名与 ID、HTTP/WS 读取、排行与统计、推荐状态和空列表。复核 ForumProtocol、ForumModule 剩余位置，不提前改变映射规则。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖贴吧搜索排行和列表请求'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖贴吧搜索排行和列表请求'`
 
 ### Task 4: 用户资料、登录与会话
 
@@ -137,7 +137,7 @@ Assert.AreEqual("17", form["fid"]);
 - Consumes: `Task<UserForumInfo> GetUserForumInfoAsync(ulong fid, string portrait, CancellationToken cancellationToken = default)`、`Task<LoginResult> LoginAsync(CancellationToken cancellationToken = default)`。
 - Produces: `UserProfileRequestTests` 和 `UserSessionRequestTests` 分别保护请求参数与登录状态发布。
 
-- [ ] **1. ForumLevelUsesIdAndPortrait 与 FailedLoginDoesNotPublishTbs**
+- [x] **1. ForumLevelUsesIdAndPortrait 与 FailedLoginDoesNotPublishTbs**
 
 ```csharp
 Assert.AreEqual("17", form["forum_id"]);
@@ -145,13 +145,13 @@ Assert.AreEqual("avatar", form["friend_portrait"]);
 Assert.AreEqual(previousTbs, account.Tbs);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Users"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Users"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 核对用户 ID、用户名与头像重载，初始化、登录、改名和更新资料的请求与错误码优先级。检查空父对象、缺项、显式 null 和响应解析失败。
+- [x] **3. 完成本项行为验证。** 核对用户 ID、用户名与头像重载，初始化、登录、改名和更新资料的请求与错误码优先级。检查空父对象、缺项、显式 null 和响应解析失败。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 验证用户资料与登录状态的端到端请求'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证用户资料与登录状态的端到端请求'`
 
 ### Task 5: 关系、名单与用户内容
 
@@ -163,7 +163,7 @@ Assert.AreEqual(previousTbs, account.Tbs);
 - Consumes: `Task<UserList> GetFollowsAsync(long userId, int pn, CancellationToken cancellationToken = default)`、`Task<RankUsers> GetRankUsersAsync(string fname, int pn, CancellationToken cancellationToken = default)`。
 - Produces: 身份、名单与分页请求由 `UserModule` 委托真实实现。
 
-- [ ] **1. RankUsersPreservesEncodingAndPage 检查翻页和编码**
+- [x] **1. RankUsersPreservesEncodingAndPage 检查翻页和编码**
 
 ```csharp
 Assert.AreEqual("/f/like/furank", uri.AbsolutePath);
@@ -171,13 +171,13 @@ Assert.AreEqual("2", query["pn"]);
 Assert.AreEqual("utf-8", query["ie"]);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Users"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Users"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖旧版与当前名单、关注与移除、空会话、帖子/主题查询、公开性和版本分支。检查失败无重发并复核所有用户模块、协议余项。
+- [x] **3. 完成本项行为验证。** 覆盖旧版与当前名单、关注与移除、空会话、帖子/主题查询、公开性和版本分支。检查失败无重发并复核所有用户模块、协议余项。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖用户关系和内容列表的请求边界'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 覆盖用户关系和内容列表的请求边界'`
 
 ### Task 6: 发回复与互动
 
@@ -189,7 +189,7 @@ Assert.AreEqual("utf-8", query["ie"]);
 - Consumes: `Task<bool> AddPostAsync(string fname, long tid, string content, string? showName, CancellationToken cancellationToken = default)`，HTTP 和 WebSocket 发送接口。
 - Produces: 真实 AddPost 编解码使用合成响应，保留现有服务错误和验证提示。
 
-- [ ] **1. AddPostRequiresVerificationWithoutReplay 与 AgreeDistinguishesCommentAndThread**
+- [x] **1. AddPostRequiresVerificationWithoutReplay 与 AgreeDistinguishesCommentAndThread**
 
 ```csharp
 Assert.AreEqual(309731, command);
@@ -198,13 +198,13 @@ Assert.AreEqual(1, sent);
 Assert.AreEqual("2", commentForm["obj_type"]);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Threads"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Threads"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 两条传输路径核对请求体、昵称、空值、缺少 Data 和 Info 以及服务端拒绝。逐项测主题、帖子、评论，赞踩及撤销。仅断言现有验证错误，不访问服务。
+- [x] **3. 完成本项行为验证。** 两条传输路径核对请求体、昵称、空值、缺少 Data 和 Info 以及服务端拒绝。逐项测主题、帖子、评论，赞踩及撤销。仅断言现有验证错误，不访问服务。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 锁定回复和互动的打包与单次发送行为'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 锁定回复和互动的打包与单次发送行为'`
 
 ### Task 7: 主题管理、恢复与分区
 
@@ -216,20 +216,20 @@ Assert.AreEqual("2", commentForm["obj_type"]);
 - Consumes: `Task<RecoverInfo> GetRecoverInfoAsync(ulong fid, long tid, long pid, CancellationToken cancellationToken = default)`、`Task<TabMap> GetTabMapAsync(ulong fid, CancellationToken cancellationToken = default)`。
 - Produces: 主题操作与恢复样本分别断言参数、响应和顺序。
 
-- [ ] **1. RecoveryChoosesPostOrThreadSubtype 检查正帖子编号和零编号**
+- [x] **1. RecoveryChoosesPostOrThreadSubtype 检查正帖子编号和零编号**
 
 ```csharp
 Assert.AreEqual("2", postQuery["sub_type"]);
 Assert.AreEqual("1", threadQuery["sub_type"]);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Threads"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Threads"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖查询恢复、分区、移动、置顶、推荐、精华、删除、隐私、按吧名或 ID 解析和验证先后。汇总线程协议和模块其余路径。
+- [x] **3. 完成本项行为验证。** 覆盖查询恢复、分区、移动、置顶、推荐、精华、删除、隐私、按吧名或 ID 解析和验证先后。汇总线程协议和模块其余路径。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐主题管理恢复和分区查询路径'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 补齐主题管理恢复和分区查询路径'`
 
 ### Task 8: 吧务与日志
 
@@ -241,7 +241,7 @@ Assert.AreEqual("1", threadQuery["sub_type"]);
 - Consumes: `Task<BawuUserLogs> GetBawuUserLogsAsync(string fname, BawuUserLogQueryOptions? options = null, CancellationToken cancellationToken = default)` 和 `AdminModule` 入口。
 - Produces: 按读、写、日志三组测试固定实际鉴权、参数与操作顺序。
 
-- [ ] **1. LogFilterUsesUtf8AndSelectedPage 与 RejectedAdminWriteDoesNotSend**
+- [x] **1. LogFilterUsesUtf8AndSelectedPage 与 RejectedAdminWriteDoesNotSend**
 
 ```csharp
 Assert.AreEqual("/bawu2/platform/listUserLog", uri.AbsolutePath);
@@ -249,10 +249,45 @@ Assert.AreEqual("utf-8", query["ie"]);
 Assert.AreEqual(0, writesAfterAuthFailure);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Admins"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Admins"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 验证权限、角色、名单、封禁、申诉和日志查询的筛选类型、日期范围、默认值及失败路径。核对模块委托与请求解析，复采并检查整个 Api、Protocols、Modules 目录。
+- [x] **3. 完成本项行为验证。** 验证权限、角色、名单、封禁、申诉和日志查询的筛选类型、日期范围、默认值及失败路径。核对模块委托与请求解析，复采并检查整个 Api、Protocols、Modules 目录。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 独立审查通过后由主会话提交。** `subject='test: 验证吧务操作和日志筛选的请求契约'`
+- [x] **5. 独立审查通过后由主会话提交。** `subject='test: 验证吧务操作和日志筛选的请求契约'`
+
+## 阶段实测
+
+下表记录各项实施与独立审查后的源码版本。主会话按已核验的源码提交，再以提交差异做独立审查。通过后才进入下一项，计划勾选和实测记录统一在阶段末归档。每行来自单次 Release 离线采集，报告另行复核。
+
+| 任务 | 提交 | Governance 通过数 | 行命中 | 分支命中 | 全仓门槛 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 · 消息与客户端请求 | `9ee0917` | 669 | 5723/8348 | 1414/2557 | 失败，退出 1 |
+| 2 · 贴吧关系与接口缺省行为 | `5a99a15` | 702 | 6009/8348 | 1481/2557 | 失败，退出 1 |
+| 3 · 贴吧查询、图像与列表 | `d0057f2` | 729 | 6445/8348 | 1594/2557 | 失败，退出 1 |
+| 4 · 用户资料、登录与会话 | `b9792ff` | 793 | 6690/8348 | 1699/2557 | 失败，退出 1 |
+| 5 · 关系、名单与用户内容 | `6e4d704` | 822 | 6843/8348 | 1749/2557 | 失败，退出 1 |
+| 6 · 发回复与互动 | `42eea05` | 847 | 6953/8348 | 1773/2557 | 失败，退出 1 |
+| 7 · 主题管理、恢复与分区 | `1c2d3e2` | 882 | 7380/8348 | 1886/2557 | 失败，退出 1 |
+| 8 · 吧务与日志 | `02c9016` | 917 | 7981/8348 | 2020/2557 | 失败，退出 1 |
+
+### 用例和反例
+
+- 消息用例直接解析出站 protobuf。两个群只给一个游标时保留首个值，第二个补零。响应带错误时不推进游标，也不重复初始化。默认吧群发送器在取完资料后收到个人取消，仍先报告缺少 `selfInfo`，连接跟踪只见测试宿主的本机回环。第二阶段移交的默认转发行已命中。
+- 贴吧协议的 22 个默认方法都要在调用时同步拒绝。把一个方法换成返回已失败的任务即可使测试失败。另核对失败不写身份缓存、已解析的 ID 不因后续写入被拒绝而丢失、查询编码、图片 HTTP 错误优先级及响应释放。五处 multipart 读取归入 [MultipartProtobuf](../../../AioTieba4DotNet.Tests.Governance/Support/MultipartProtobuf.cs)，各业务用例独立断言命令和字段。旧测试未检出错误起始边界，新夹具对错误起始边界、结束边界、分隔符和空负载四组反例各检出 37 项，恢复后 178/178 通过。
+- 登录成功后才发布新 TBS。服务拒绝、解析失败或校验失败时，账号、会话和公开读取都保留旧值。用户关系组核查两套名单错误码优先级、独立权限和操作次数。用户回复和主题使用同一个命令号，测试分别解析字段、版本、分页和返回对象。公开用户回复仍只走 HTTP，底层独立的 WebSocket 请求单独验证。
+- 发回复区分预热失败与业务拒绝。HTTP 和 WebSocket 下，若服务错误与验证提示同时出现，服务错误优先，业务写入不重发。主题、帖子和评论分别检查赞、撤赞、踩、撤踩。恢复用例核对查询类型、目标、掩码、分页和可选用户编号，分区用例区分连接不可用与服务拒绝。登录失败时管理写入不查吧名、不发业务请求。
+- 吧务读写和日志测试区分角色、权限组合、名单操作、封禁天数与申诉顺序。两类日志分别核对操作人或目标用户、UTF-8 查询、分页、开始时间和可选结束时间。故意在登录失败后多发一次，或在服务拒绝后重复写入，两种改动都能被测试检出。
+
+### 兼容行为与后续修复条件
+
+登录接口缺少或显式置空 `user`、将 `anti` 显式置空或在 `anti` 内省略 `tbs` 时，当前会抛出 `NullReferenceException`。省略整个 `anti` 或将 `tbs` 显式置空则在公开调用上抛出 `TiebaConfigurationException`。吧内等级查询省略 `error_code` 时按成功处理，显式置空会抛出 `InvalidCastException`。本轮保留这些历史差异。若另批统一异常类型，须约定缺失与显式空值的处理、服务错误的优先级和对旧调用者的兼容方式，并复测失败不覆盖已有会话、后续调用不重发。
+
+### 独立复核
+
+在 `02c9016`，Debug 和 Release 解决方案各通过 917 项离线测试，89 项在线用例逐项核实为开关关闭而跳过。完整离线运行只观测到本机回环连接。上海、纽约和奥克兰时区下，吧务与主题筛选各通过 140 项。单独在干净副本复核两轮生成，每轮 66 个文件的路径和 SHA-256 都与基线一致。补充的 .NET 10 宿主通过 741 项库行为测试，未计入覆盖率。维护分析保留 406 条既有诊断，无新增。文档站 19 页、820 个链接和 310 个锚点均通过检查。
+
+本阶段只改测试。对比第二阶段整审后的 `3b90c97`，全仓分母不变，多命中 2,378 行、641 个分支。其中 `Api`、`Protocols` 和 `Modules` 的 121 个文件从 1,957/3,583 行、323/630 分支提升至 3,583/3,583 行、630/630 分支。业务用例还使映射与模型多命中 752 行、334 个分支。
+
+正式报告复核 40/40，PDB、XML 与 JSON 同为 361 个来源文件，编译器生成的记录复制构造器仍是唯一未单列起点。XML 行明细省略的 22 个分支按同轮 JSON 复核。逐项比对八次采集时的源码输入摘要和对应提交，未见差异。**全仓仍失败，退出 1**。未命中的 367 行、537 分支分布在映射与模型的 110 个文件中，移交第四阶段。
