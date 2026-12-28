@@ -337,6 +337,8 @@ bash .github/scripts/validate-package-artifacts.sh "$out/packages" AioTieba4DotN
 
 ## 最终验收
 
+整审后的交付结果见[阶段整审修正](#阶段整审修正)。下列两轮记录整审前的源码与报告。
+
 2026-12-28，源码 `d2711a5c9ce3277372672977cebec6489f29e13c`。**两轮独立采集均通过全仓行、分支各 100% 的门槛**。环境为 Ubuntu 26.04 x64、SDK 11.0.101、运行时 11.0.1、MSTest 4.5.3、Coverlet MSBuild 10.1.1。覆盖率仅对应 `net11.0` Release 离线宿主。
 
 ### 两轮独立结果
@@ -421,3 +423,42 @@ bash .github/scripts/validate-package-artifacts.sh "$out/packages" AioTieba4DotN
 | 同上 | `coverage.json` | `ce558c3e85af611b570e696244bab8a188fa6913bfc587349e01095eb4a6f2de` |
 | `artifacts/coverage-receipt-clean.zZ9oe8fu/` | `coverage.cobertura.xml` | `1e9ef6169ae59f89b5994e22edf45b3d1935d344ec7a185df9f3f65eb997a201` |
 | 同上 | `coverage.json` | `0c4ab1ca0892b8ffdc274845e629390dae6eff2f6ddaa891abf37c440959fa9f` |
+
+## 阶段整审修正
+
+2026-12-28，整审后的被测提交为 `6f85bd9d0c9aaf587e5b13e17975ce08f46e434e`。整审提出三项重要问题和两项小问题。本轮只改四份测试和两处说明，产品代码、公开快照、测试筛选、覆盖率门槛和排除规则保持不变。
+
+### 断言能否识别错误
+
+用与 `4efccee` 整审前完全相同的九个补丁逐个构建隔离副本。每次只引入一个错误，运行当时的全部 Governance。整审前八个错误未检出，一个由原有契约检出。补强后九个错误均被检出。映射组和推送组分别还原后，各通过 1,189 项。
+
+| 验证对象 | 故意引入的错误 | 补强后的判据 |
+| --- | --- | --- |
+| [推送独立取消](../../../AioTieba4DotNet.Tests.Governance/Behavior/Transport/WebSocketShutdownTests.cs) | 引擎或路由器丢失读取者的取消令牌，共两例 | 单独取消推送时保留原令牌，请求仍等待且连接未关闭。随后正常关闭，请求收到连接丢失，发送、关闭和释放各一次。两个错误版本均由独立的 10 秒超时检出 |
+| [吧务资料和顺序](../../../AioTieba4DotNet.Tests.Governance/Behavior/Mapping/AdminRoleModelTests.cs) | 按 ID 排序，跨角色复用同 ID 的资料，只在全员列表复用，或只交换全员列表中的同 ID 成员，共四例 | 非单调 ID 和不同资料的字面期望同时约束两个角色及全员列表 |
+| [混排图片](../../../AioTieba4DotNet.Tests.Governance/Behavior/Mapping/ContentModelTests.cs) | 附件图误用正文图哈希 | 两张图的合法文件名和哈希各不相同，同时核对两个视图及导出结果 |
+| [回复者昵称](../../../AioTieba4DotNet.Tests.Governance/Behavior/Mapping/UserInputTests.cs) | 只写旧昵称，或同时写入新旧昵称，共两例 | 分别核对新昵称、空的旧昵称和展示名。只写旧昵称时同时触发原有契约和本组断言 |
+
+两份计划统一使用协议中的 `perm` 编码。编码 2、4 分别映射到 `RecoverAppeal`、`Unblock`，对应的 C# 枚举标志值为 8、1。
+
+### 交付源码的两轮结果
+
+同一提交的工作树和干净归档分别还原、构建及采集。每轮 Debug、Release 各通过 1,189 项离线测试，89 项 Online 均按开关跳过。两轮 697 个构建输入摘要相同，原始报告分别判定。
+
+| 轮次 | Release 插桩测试 | 同轮报告复核 | 命中行/总行 | 命中分支/总分支 | 门槛退出码 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 工作树 `fixed-work` | 1189/1189 | 40/40 | 8341/8341 | 2495/2495 | 0 |
+| 干净归档 `fixed-clean` | 1189/1189 | 40/40 | 8341/8341 | 2495/2495 | 0 |
+
+两轮 361 份手写源码均与同轮 PDB 对应。两轮测试名称、结果、行和分支位置相同，仅 17 行、9 个分支的正命中次数不同。两轮各在副本中将一条 JSON 分支命中数改成零，均由校验器在 `ProtocExecutor.FindBundledProtocPath` 第 31 行拒绝。原始报告哈希未变。
+
+只换入 `6f85bd9` 的测试，保留 `3b90c97` 的产品代码，Debug、Release 各通过 1,189 项。覆盖率仍为 8341/8348 行、2525/2557 分支，门槛失败，退出 1。与[原分母核算](#从基线到第四阶段)一致，测试独立补中 360 行、505 个分支，旧代码余缺仍为 7 行、32 个分支。
+
+WebSocket、会话和调度在 Debug、Release 下各按上文三组处理器数与时区复测，六轮各 219/219。业务与映射三轮各 541/541。完整 Governance 的 IP 连接跟踪只见本机回环。独立 .NET 10 宿主通过 1013/1013，重定向构建输出后通过 1189/1189。前述双目标映射对照、两次生成及本地包消费均复验通过。两轮分别保留的 28 份 DLL/PDB 在独立打包后哈希未变。维护分析仍为 404 条既有诊断，新增 0 条。
+
+| 轮次及报告目录（相对各自源码根） | 文件 | SHA-256 |
+| --- | --- | --- |
+| `artifacts/coverage-fixed-work.B0HlMZWg/` | `coverage.cobertura.xml` | `6f118c8d5f0ebc1e7dc907cd8558710d9f7c9461a176a7f4d3d9e9e73cc59c57` |
+| 同上 | `coverage.json` | `8ab9aa48e847fe2c9befd029ed69e424f04d3444d957f338b85d012a68cce86a` |
+| `artifacts/coverage-fixed-clean.qB3izGrh/` | `coverage.cobertura.xml` | `e41a8257b4ccc53cc52a0db4270fab5a0d65d0d3c19a21f6e86e9a5d217e0205` |
+| 同上 | `coverage.json` | `0ac2c7c9b4a5cfd3733ad9eaa90fad35e8dd0f9064eb9b332d0c7430fa939609` |
