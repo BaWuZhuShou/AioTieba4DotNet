@@ -38,8 +38,8 @@ internal static class UserInfoMapper
         {
             UserId = data.Id,
             Portrait = UserProtoMapping.NormalizePortrait(data.Portrait),
-            UserName = data.Name ?? string.Empty,
-            NickNameNew = data.NameShow ?? string.Empty,
+            UserName = data.Name,
+            NickNameNew = data.NameShow,
             TiebaUid = UserProtoMapping.ParseTiebaUid(data.TiebaUid),
             GLevel = (int)(data.UserGrowth?.LevelId ?? 0),
             Gender = (Gender)data.Gender,
@@ -48,8 +48,8 @@ internal static class UserInfoMapper
             FanNum = data.FansNum,
             FollowNum = data.ConcernNum,
             ForumNum = data.MyLikeNum,
-            Sign = data.Intro ?? string.Empty,
-            Ip = data.IpAddress ?? string.Empty,
+            Sign = data.Intro,
+            Ip = data.IpAddress,
             Icons = UserProtoMapping.MapIconNames(data),
             IsVip = UserProtoMapping.MapIsVip(data),
             IsGod = UserProtoMapping.MapIsGod(data),
@@ -66,7 +66,7 @@ internal static class UserInfoMapper
         return new UserInfo
         {
             UserId = data.UserId,
-            Portrait = NormalizePortrait(data.Portrait ?? string.Empty),
+            Portrait = NormalizePortrait(data.Portrait),
             UserName = data.UserName
         };
     }
