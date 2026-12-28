@@ -15,12 +15,14 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     private const TaskCreationOptions Options = TaskCreationOptions.RunContinuationsAsynchronously;
     private readonly Queue<byte[]> _frames = new(initialFrames);
     private int _createCount;
+    private int _connectCount;
     private int _sendCount;
     private int _closeCount;
     private int _disposeCount;
     private WebSocketState _state;
 
     internal TaskCompletionSource Sent { get; } = new(Options);
+    internal TaskCompletionSource SecondSent { get; } = new(Options);
     internal TaskCompletionSource ReadingNextFrame { get; } = new(Options);
     internal Task SendCompletion { get; set; } = Task.CompletedTask;
     internal Action? OnReadState { get; set; }
@@ -41,6 +43,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     internal Exception? DisposeFailure { get; set; }
     internal bool HoldBackgroundTasks { get; init; }
     internal int CreateCount => Volatile.Read(ref _createCount);
+    internal int ConnectCount => Volatile.Read(ref _connectCount);
     internal int SendCount => Volatile.Read(ref _sendCount);
     internal int CloseCount => Volatile.Read(ref _closeCount);
     internal int DisposeCount => Volatile.Read(ref _disposeCount);
@@ -63,6 +66,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
 
     public async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _connectCount);
         cancellationToken.ThrowIfCancellationRequested();
         Connecting.TrySetResult();
         if (OnConnect != null) await OnConnect(cancellationToken);
@@ -75,7 +79,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         cancellationToken.ThrowIfCancellationRequested();
         LastCommand = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[1..]);
         LastRequestId = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[5..]);
-        Sent.TrySetResult();
+        if (!Sent.TrySetResult()) SecondSent.TrySetResult();
         return SendCompletion;
     }
 

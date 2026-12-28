@@ -237,15 +237,17 @@
 
 ### WebSocket 关闭与在途请求
 
-[上游 `close`](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/core/websocket/core.py#L224-L240) 在关闭连接前调用 `waiter.fail_all`。C# 的 `WebSocketShutdownTests` 用可控连接模拟已发送但未收到响应的请求，观察内部 `TiebaWebSocketEngine`、待处理请求和推送读取的终态。
+[固定上游的 `close`](https://github.com/lumina37/aiotieba/blob/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/core/websocket/core.py#L224-L257) 在等待底层连接关闭前调用 `waiter.fail_all`。C# 内部引擎先停止旧连接登记新请求，再依次观察底层关闭、监听和心跳的结果，以保留多个故障的详情和顺序。随后引擎结算未决请求、结束推送并尝试释放连接。此流程依赖底层操作响应关闭或取消。
 
 | 操作 | 连接与推送 | 已发送请求 |
 | --- | --- | --- |
-| 正常完成 `CloseAsync` | 连接释放一次，推送正常结束 | 请求仍在等待，需调用方取消 |
-| 进入底层关闭后取消 | 关闭操作传播原令牌的取消。即使再次关闭并调用 `Dispose()`，连接释放次数仍为零，推送需主动取消 | 请求仍需调用方取消 |
-| 仍持有连接时直接调用 `Dispose()` | 连接释放一次，推送正常结束 | 请求以连接丢失异常结束 |
+| 内部 `CloseAsync` 正常完成 | 连接释放一次，已缓冲的推送可读完，随后推送流正常结束 | 仍待响应的请求以 `TiebaWebSocketConnectionLostException` 结束 |
+| 底层关闭响应关闭者的取消，且无其他故障 | 连接释放一次，推送正常结束。关闭任务携带原关闭令牌进入取消状态 | 仍待响应的请求以相同的连接丢失异常类型结束 |
+| 同步 `Dispose()` 先取得关闭权且无其他故障 | 直接释放连接一次，推送正常结束 | 仍待响应的请求以连接丢失异常结束 |
 
-前两项未通过生命周期验收。离线测试记录了现有行为。另行修复前需确定关闭取消时的异常和通知顺序，补充请求、推送及并发关闭的竞态测试，验证连接只释放一次、等待者均能退出且写入不会重发。
+先收到回复或已由自己的令牌取消的请求保留原结果。并发关闭按连接实例取得一次关闭权，较早连接的迟到故障不会摘除后来建立的连接。独立的后台故障仍会传给等待者。释放失败由关闭者观察，已经结算的请求和推送保留原结果。
+
+公开客户端提供同步 `Dispose()`。业务调用可通过公开基类 `TiebaTransportException` 处理上述连接丢失。`WebSocketShutdownTests`、`WebSocketShutdownRaceTests` 和 `WebSocketShutdownRoutingTests` 使用内存连接验证关闭、竞争及调度。最后一组在真实引擎收到握手响应并发送业务帧后关闭，两种关闭路径在 `Auto` 和 `WebSocketOnly` 下均只发送一次业务帧，HTTP 调用为零。业务请求尚未派发且连接建立失败时，有 HTTP 路径的双传输操作仍可在 `Auto` 下回退一次。
 
 ## 内部实现映射与认证注记
 

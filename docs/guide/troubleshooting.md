@@ -113,6 +113,12 @@ using var client = new TiebaClient(new TiebaOptions
 
 调用 `client.Client.InitWebSocketAsync()`。如果你的目标只是普通只读论坛查询，一般不用这么做。它更适合消息组或连接敏感场景，而且不会改变消息 API 仍然归属 `client.Messages` 这一点。
 
+## WebSocket 请求已发出，等回复时连接关闭
+
+连接正常关闭或底层响应关闭取消时，仍待回复的调用会收到连接丢失异常，可以用 `TiebaTransportException` 捕获。已由调用方取消的请求仍报告自己的取消。关闭期间如有多个独立故障，请保留完整异常以便核对。
+
+请求一旦发出，`Auto` 和 `WebSocketOnly` 都不会自动重发。服务端可能已经执行了写入。发送消息、修改状态等操作应先查询目标状态或核实回执，再决定是否需要再次提交。双传输操作在业务请求发出前遇到连接不可用，`Auto` 可改走 HTTP。详见[关闭与在途请求台账](../related/parity.md#websocket-关闭与在途请求)。
+
 ## 从 v2 升级后找不到入口
 
 先对照下面这组变化。
