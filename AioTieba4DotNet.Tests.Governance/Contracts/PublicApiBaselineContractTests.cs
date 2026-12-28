@@ -70,18 +70,20 @@ public sealed class PublicApiBaselineContractTests
         var package = Path.GetFileName(packageType.Assembly.Location);
         var dependencies = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "library-dependencies-net10.0.txt"));
         var omitted = dependencies.Single(path => Path.GetFileName(path) == package);
-        var manifest = Path.GetTempFileName();
+        var directory = Directory.CreateTempSubdirectory();
+        var manifest = Path.Combine(directory.FullName, "dependencies.txt");
         try
         {
             var remaining = dependencies.Except([omitted]);
             File.WriteAllLines(manifest, replacement is null ? remaining : remaining.Append(replacement));
             var error = Assert.ThrowsExactly<InvalidDataException>(() => TargetApiSnapshot.Read(path10, "net10.0", manifest));
             Assert.Contains(package, error.Message);
+            Assert.Contains(Path.ChangeExtension(path10, ".deps.json"), error.Message);
             Assert.Contains(manifest, error.Message);
         }
         finally
         {
-            File.Delete(manifest);
+            directory.Delete(recursive: true);
         }
     }
 
