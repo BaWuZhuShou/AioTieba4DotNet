@@ -173,7 +173,7 @@ internal static class TbCrypto
     }
 
     // Base32编码实现，返回编码后的字符串
-    private static string Base32Encode(Span<byte> input)
+    internal static string Base32Encode(ReadOnlySpan<byte> input)
     {
         const string base32Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var sb = new StringBuilder();
