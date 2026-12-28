@@ -58,7 +58,13 @@ public sealed class ProtoGenerationTests
                                || line.StartsWith("错误:", StringComparison.Ordinal)
                                || line.StartsWith("异常:", StringComparison.Ordinal)
                                || line.EndsWith(".proto", StringComparison.Ordinal)).ToArray());
+        var summaryStart = Array.IndexOf(lines, $"❌ 失败: {SecondProto}") + 1;
+        Assert.IsEmpty(lines[summaryStart]);
+        Assert.AreEqual("========================================", lines[summaryStart + 1]);
         Assert.Contains("失败: 2", output.ToString());
+        Assert.AreEqual("========================================", lines[^3]);
+        Assert.IsEmpty(lines[^2]);
+        Assert.IsEmpty(lines[^1]);
     }
 
     [TestMethod]
@@ -119,6 +125,44 @@ public sealed class ProtoGenerationTests
     }
 
     [TestMethod]
+    public async Task CancellationDuringOutputStopsBeforeGeneratingTargets()
+    {
+        CreateProjectWithTargets();
+        var executor = new RecordingProtocExecutor();
+        using var cancellation = new CancellationTokenSource();
+        using var output = new PendingWriter();
+
+        var run = ProtoGeneratorApp.RunAsync(_root.FullName, output, executor, cancellation.Token);
+        Assert.IsFalse(run.IsCompleted, "The first output line should still be pending.");
+        await cancellation.CancelAsync();
+
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.AreEqual(cancellation.Token, error.CancellationToken);
+        Assert.IsTrue(run.IsCanceled);
+        Assert.IsEmpty(executor.Paths);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CancellationBeforeEmptyInputOutputPreservesOriginalToken(bool synchronized)
+    {
+        WriteSolution();
+        Directory.CreateDirectory(ApiDirectory);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        using var captured = new StringWriter();
+        var output = synchronized ? TextWriter.Synchronized(captured) : captured;
+        var executor = new RecordingProtocExecutor();
+
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            ProtoGeneratorApp.RunAsync(_root.FullName, output, executor, cancellation.Token));
+        Assert.AreEqual(cancellation.Token, error.CancellationToken);
+        Assert.IsEmpty(captured.ToString());
+        Assert.IsEmpty(executor.Paths);
+    }
+
+    [TestMethod]
     public async Task CancelsBetweenTargets()
     {
         CreateProjectWithTargets();
@@ -169,6 +213,12 @@ public sealed class ProtoGenerationTests
         Assert.AreEqual(0, exitCode);
         var expectedTool = hasBundledTool ? bundledPath : "protoc";
         CollectionAssert.AreEqual(new[] { expectedTool, expectedTool }, executor.ProtocPaths);
+    }
+
+    private sealed class PendingWriter : StringWriter
+    {
+        public override Task WriteLineAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default)
+            => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
     }
 
     private void WriteSolution() => File.WriteAllText(Path.Combine(_root.FullName, "AioTieba4DotNet.sln"), "");

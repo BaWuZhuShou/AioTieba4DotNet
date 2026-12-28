@@ -78,8 +78,8 @@ internal sealed class ProtocExecutor(Func<Process, bool> start) : IProtocExecuto
             using var process = new Process { StartInfo = startInfo };
             if (!start(process)) return new ProtoExecutionResult(false, string.Empty, string.Empty, "无法启动 protoc 进程。");
 
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
+            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
             await process.WaitForExitAsync(cancellationToken);
 
