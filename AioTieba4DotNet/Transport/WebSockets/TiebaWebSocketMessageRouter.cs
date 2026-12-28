@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
@@ -6,35 +5,56 @@ namespace AioTieba4DotNet.Transport.WebSockets;
 
 internal sealed class TiebaWebSocketMessageRouter
 {
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<WSRes>> _pending = new();
+    private readonly Dictionary<int, TaskCompletionSource<WSRes>> _pending = new();
     private readonly Channel<WSRes> _pushChannel = Channel.CreateUnbounded<WSRes>();
+    private bool _stopped;
+
+    internal bool TryStopAccepting()
+    {
+        lock (_pending)
+        {
+            if (_stopped) return false;
+            _stopped = true;
+            return true;
+        }
+    }
 
     internal TaskCompletionSource<WSRes> RegisterPending(int reqId)
     {
-        var tcs = new TaskCompletionSource<WSRes>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_pending.TryAdd(reqId, tcs))
-            throw new InvalidOperationException($"A pending WebSocket request with reqId {reqId} already exists.");
+        lock (_pending)
+        {
+            if (_stopped)
+                throw new TiebaWebSocketConnectionLostException("The WebSocket connection is closing.");
 
-        return tcs;
+            var tcs = new TaskCompletionSource<WSRes>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!_pending.TryAdd(reqId, tcs))
+                throw new InvalidOperationException($"A pending WebSocket request with reqId {reqId} already exists.");
+            return tcs;
+        }
     }
 
     internal void CancelPending(int reqId, CancellationToken cancellationToken)
     {
-        if (_pending.TryRemove(reqId, out var pending)) pending.TrySetCanceled(cancellationToken);
+        lock (_pending)
+        {
+            if (_pending.Remove(reqId, out var pending)) pending.TrySetCanceled(cancellationToken);
+        }
     }
 
     internal bool TryRemovePending(int reqId, out TaskCompletionSource<WSRes>? pending)
     {
-        return _pending.TryRemove(reqId, out pending);
+        lock (_pending) return _pending.Remove(reqId, out pending);
     }
 
     internal bool TryCompletePending(WSRes response)
     {
         if (response.ReqId == 0) return false;
-        if (!_pending.TryRemove(response.ReqId, out var pending)) return false;
-
-        pending.TrySetResult(response);
-        return true;
+        lock (_pending)
+        {
+            if (!_pending.Remove(response.ReqId, out var pending)) return false;
+            pending.TrySetResult(response);
+            return true;
+        }
     }
 
     internal Task PublishAsync(WSRes response, CancellationToken cancellationToken)
@@ -44,9 +64,11 @@ internal sealed class TiebaWebSocketMessageRouter
 
     internal void FailPending(Exception exception)
     {
-        foreach (var reqId in _pending.Keys.ToArray())
-            if (_pending.TryRemove(reqId, out var pending))
-                pending.TrySetException(exception);
+        lock (_pending)
+        {
+            foreach (var pending in _pending.Values) pending.TrySetException(exception);
+            _pending.Clear();
+        }
     }
 
     internal void Complete(Exception? exception = null)

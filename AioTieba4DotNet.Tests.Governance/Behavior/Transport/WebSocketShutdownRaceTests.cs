@@ -1,0 +1,283 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.WebSockets;
+using System.Threading;
+using System.Threading.Tasks;
+using AioTieba4DotNet.Session;
+using AioTieba4DotNet.Tests.Platform.Contracts;
+using AioTieba4DotNet.Transport.WebSockets;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace AioTieba4DotNet.Tests.Governance.Behavior.Transport;
+
+[TestClass]
+[TestCategory(OnlineTestContractCategories.Architecture)]
+public sealed class WebSocketShutdownRaceTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    [TestMethod]
+    public async Task LateRegistrationCannotOutliveShutdown()
+    {
+        using var context = new TiebaWebSocketConnectionContext(new ControlledWebSocketConnection(), new());
+        var oldRouter = context.Router;
+        var pending = oldRouter.RegisterPending(91);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var late = RegisterAfterStopAsync();
+
+        Assert.IsTrue(context.TryBeginShutdown());
+        Assert.IsFalse(context.TryBeginShutdown());
+        resume.SetResult();
+        await late.WaitAsync(Timeout);
+        Assert.IsFalse(pending.Task.IsCompleted);
+
+        var failure = new TiebaWebSocketConnectionLostException("old connection");
+        oldRouter.FailPending(failure);
+        Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(
+            () => pending.Task.WaitAsync(Timeout)));
+        Assert.IsFalse(oldRouter.TryCompletePending(new WSRes { ReqId = 91 }));
+
+        async Task RegisterAfterStopAsync()
+        {
+            await resume.Task;
+            Assert.ThrowsExactly<TiebaWebSocketConnectionLostException>(() => oldRouter.RegisterPending(92));
+        }
+    }
+
+    [TestMethod]
+    public async Task OldCloseCannotDetachReplacement()
+    {
+        var oldConnection = new ControlledWebSocketConnection { HoldBackgroundTasks = true };
+        var replacement = new ControlledWebSocketConnection();
+        using var engine = CreateEngine(oldConnection, replacement);
+        var old = engine.SendAsync(41, [1]);
+        await oldConnection.Receiving.Task.WaitAsync(Timeout);
+        var closing = engine.CloseAsync();
+        await oldConnection.Closing.Task.WaitAsync(Timeout);
+
+        var current = engine.SendAsync(42, [2]);
+        await replacement.Sent.Task.WaitAsync(Timeout);
+        oldConnection.Receive.SetException(new IOException("late old listener"));
+        oldConnection.Close.SetResult();
+        await closing.WaitAsync(Timeout);
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => old.WaitAsync(Timeout));
+
+        Assert.AreEqual(1, oldConnection.DisposeCount);
+        Assert.AreEqual(0, replacement.DisposeCount);
+        Assert.IsFalse(current.IsCompleted);
+        var second = engine.SendAsync(43, [3]);
+        Assert.AreEqual(2, replacement.SendCount);
+        Assert.AreEqual(1, oldConnection.SendCount);
+        Assert.AreEqual(1, oldConnection.CloseCount);
+
+        replacement.Close.SetResult();
+        await engine.CloseAsync().WaitAsync(Timeout);
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => current.WaitAsync(Timeout));
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => second.WaitAsync(Timeout));
+        Assert.AreEqual(1, replacement.DisposeCount);
+        Assert.AreEqual(1, replacement.CloseCount);
+    }
+
+    [TestMethod]
+    public async Task DelayedOpenCannotRepublishClosedConnection()
+    {
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // 模拟底层已经完成连接，在关闭后才把成功结果交还给引擎。
+        var old = new ControlledWebSocketConnection
+        {
+            OnConnect = _ => resume.Task.WaitAsync(Timeout, CancellationToken.None)
+        };
+        var replacement = new ControlledWebSocketConnection();
+        using var engine = CreateEngine(old, replacement);
+        var opening = engine.ConnectAsync();
+        await old.Connecting.Task.WaitAsync(Timeout);
+        var closing = engine.CloseAsync();
+        await old.Closing.Task.WaitAsync(Timeout);
+        var next = engine.ConnectAsync();
+        Assert.IsFalse(next.IsCompleted);
+        resume.SetResult();
+
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(() => opening.WaitAsync(Timeout));
+        await next.WaitAsync(Timeout);
+        old.Close.SetResult();
+        await closing.WaitAsync(Timeout);
+        await engine.SendAsync(new WSReq { Cmd = 44 }).WaitAsync(Timeout);
+        Assert.AreEqual(1, replacement.SendCount);
+        Assert.AreEqual(0, old.SendCount);
+        Assert.AreEqual(1, old.DisposeCount);
+        Assert.AreEqual(1, old.CloseCount);
+        Assert.AreEqual(0, replacement.DisposeCount);
+    }
+
+    [TestMethod]
+    public async Task ReplyAndIndependentCancellationDuringCloseKeepTheirOwnResults()
+    {
+        var connection = new ControlledWebSocketConnection { HoldBackgroundTasks = true };
+        using var engine = CreateEngine(connection);
+        using var caller = new CancellationTokenSource();
+        var pending = engine.SendAsync(31, [1]);
+        var canceled = engine.SendAsync(32, [2], cancellationToken: caller.Token);
+        var success = engine.SendAsync(33, [3]);
+        await Task.WhenAll(connection.Receiving.Task, connection.Delaying.Task).WaitAsync(Timeout);
+        Assert.AreEqual(3, connection.SendCount);
+        Assert.AreEqual(33, connection.LastCommand);
+        var id = connection.LastRequestId;
+        var closing = engine.CloseAsync();
+        await connection.Closing.Task.WaitAsync(Timeout);
+        connection.Receive.SetResult(new TiebaWebSocketFrameCodec().Pack([7, 8], 33, id, null));
+        caller.Cancel();
+        var response = await success.WaitAsync(Timeout);
+        Assert.AreEqual(id, response.ReqId);
+        CollectionAssert.AreEqual(new byte[] { 7, 8 }, response.Payload.Data.ToByteArray());
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => canceled.WaitAsync(Timeout));
+        Assert.AreEqual(caller.Token, error.CancellationToken);
+        Assert.IsFalse(pending.IsCompleted);
+
+        connection.Close.SetResult();
+        connection.Heartbeat.SetCanceled();
+        await closing.WaitAsync(Timeout);
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => pending.WaitAsync(Timeout));
+        Assert.IsTrue(canceled.IsCanceled);
+        Assert.AreSame(response, await success);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(3, connection.SendCount);
+    }
+
+    [TestMethod]
+    public async Task DisposeDuringFactoryCreationReleasesUnpublishedSocket()
+    {
+        var connection = new ControlledWebSocketConnection();
+        using var engine = CreateEngine(connection);
+        connection.OnCreate = engine.Dispose;
+
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => engine.ConnectAsync().WaitAsync(Timeout));
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(0, connection.CloseCount);
+        Assert.IsFalse(connection.Connecting.Task.IsCompleted);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SocketOpeningDistinguishesCallerCancellationFromClose(bool cancelCaller)
+    {
+        using var caller = new CancellationTokenSource();
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { OnConnect = token => blocked.Task.WaitAsync(Timeout, token) };
+        using var engine = CreateEngine(connection);
+        var opening = engine.ConnectAsync(caller.Token);
+        await connection.Connecting.Task.WaitAsync(Timeout);
+        connection.Close.SetResult();
+
+        if (cancelCaller)
+        {
+            caller.Cancel();
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => opening.WaitAsync(Timeout));
+            Assert.AreEqual(caller.Token, canceled.CancellationToken);
+            Assert.IsTrue(opening.IsCanceled);
+            Assert.AreEqual(WebSocketCloseStatus.InternalServerError, await connection.Closing.Task.WaitAsync(Timeout));
+        }
+        else
+        {
+            await engine.CloseAsync().WaitAsync(Timeout);
+            var unavailable = await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(
+                () => opening.WaitAsync(Timeout));
+            Assert.IsInstanceOfType<TiebaWebSocketConnectionLostException>(unavailable.InnerException);
+            Assert.AreEqual(WebSocketCloseStatus.NormalClosure, await connection.Closing.Task.WaitAsync(Timeout));
+        }
+
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(0, connection.SendCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task InterruptedHandshakeDoesNotPreventFreshHandshake(bool cancelHandshake)
+    {
+        using var caller = new CancellationTokenSource();
+        var old = new ControlledWebSocketConnection();
+        var replacement = new ControlledWebSocketConnection();
+        var account = new Account();
+        using var engine = new TiebaWebSocketEngine(() => account, new(), new(), new ConnectionSequence([old, replacement]),
+            TiebaWebSocketOptions.Default, replacement);
+        var opening = engine.ConnectAsync(caller.Token);
+        await old.Sent.Task.WaitAsync(Timeout);
+        Assert.AreEqual(1001, old.LastCommand);
+
+        if (cancelHandshake)
+        {
+            old.Close.SetResult();
+            caller.Cancel();
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => opening.WaitAsync(Timeout));
+            Assert.AreEqual(caller.Token, canceled.CancellationToken);
+            Assert.IsTrue(opening.IsCanceled);
+        }
+        else
+        {
+            using var closer = new CancellationTokenSource();
+            var closing = engine.CloseAsync(closer.Token);
+            await old.Closing.Task.WaitAsync(Timeout);
+            closer.Cancel();
+            var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(Timeout));
+            Assert.AreEqual(closer.Token, canceled.CancellationToken);
+            var unavailable = await Assert.ThrowsExactlyAsync<TiebaWebSocketUnavailableException>(
+                () => opening.WaitAsync(Timeout));
+            Assert.IsInstanceOfType<TiebaWebSocketConnectionLostException>(unavailable.InnerException);
+        }
+
+        Assert.AreEqual(1, old.SendCount);
+        Assert.AreEqual(1, old.CloseCount);
+        Assert.AreEqual(1, old.DisposeCount);
+        Assert.AreEqual(0, replacement.CreateCount);
+
+        var next = engine.ConnectAsync();
+        await replacement.Sent.Task.WaitAsync(Timeout);
+        Assert.AreEqual(1001, replacement.LastCommand);
+        replacement.Receive.SetResult(new TiebaWebSocketFrameCodec().Pack([1], 1001, replacement.LastRequestId, null));
+        await next.WaitAsync(Timeout);
+        await engine.ConnectAsync().WaitAsync(Timeout);
+        await engine.SendAsync(new WSReq { Cmd = 45 }).WaitAsync(Timeout);
+        Assert.AreEqual(45, replacement.LastCommand);
+        Assert.AreEqual(2, replacement.SendCount);
+        Assert.AreEqual(0, replacement.DisposeCount);
+        engine.Dispose();
+        Assert.AreEqual(1, replacement.DisposeCount);
+        Assert.AreEqual(0, replacement.CloseCount);
+    }
+
+    [TestMethod]
+    public async Task DisposeStopsConnectingAndReleasesQueuedCaller()
+    {
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new ControlledWebSocketConnection { OnConnect = token => blocked.Task.WaitAsync(Timeout, token) };
+        using var engine = CreateEngine(connection);
+        var opening = engine.ConnectAsync();
+        await connection.Connecting.Task.WaitAsync(Timeout);
+        var queued = engine.ConnectAsync();
+        Assert.IsFalse(queued.IsCompleted);
+
+        engine.Dispose();
+        engine.Dispose();
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => opening.WaitAsync(Timeout));
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => queued.WaitAsync(Timeout));
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(0, connection.CloseCount);
+        Assert.AreEqual(0, connection.SendCount);
+    }
+
+    private static TiebaWebSocketEngine CreateEngine(params ControlledWebSocketConnection[] connections)
+        => new(() => null, new(), new(), new ConnectionSequence(connections), TiebaWebSocketOptions.Default,
+            connections[^1]);
+
+    private sealed class ConnectionSequence(ControlledWebSocketConnection[] connections) : ITiebaWebSocketConnectionFactory
+    {
+        private readonly Queue<ControlledWebSocketConnection> _connections = new(connections);
+
+        public ITiebaWebSocketConnection CreateConnection() => _connections.Dequeue().CreateConnection();
+    }
+}

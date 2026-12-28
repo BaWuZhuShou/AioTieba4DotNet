@@ -175,6 +175,48 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposeCompletesReadersEvenWhenCancellationCallbackThrows(bool disposeFails)
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var callback = new FormatException("callback");
+        var release = new IOException("release");
+        if (disposeFails) connection.DisposeFailure = release;
+        using var registration = connection.ReceiveToken.Register(() => throw callback);
+
+        var error = Assert.ThrowsExactly<AggregateException>(exchange.Engine.Dispose);
+        exchange.Engine.Dispose();
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(0, connection.CloseCount);
+        Assert.AreEqual(1, connection.SendCount);
+        await exchange.AssertDisconnectedAsync();
+        var cancellation = disposeFails ? Assert.IsInstanceOfType<AggregateException>(AssertPair(error, release)) : error;
+        CollectionAssert.AreEqual(new Exception[] { callback }, cancellation.Flatten().InnerExceptions);
+    }
+
+    [TestMethod]
+    public async Task DisposeCannotTakeOverAnExplicitClose()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var closing = exchange.Engine.CloseAsync();
+        await connection.Closing.Task.WaitAsync(exchange.Deadline);
+        exchange.Engine.Dispose();
+        Assert.AreEqual(0, connection.DisposeCount);
+        Assert.IsFalse(exchange.Request.IsCompleted);
+        Assert.IsFalse(exchange.Push.IsCompleted);
+
+        connection.Close.SetResult();
+        await closing.WaitAsync(exchange.Deadline);
+        await exchange.AssertDisconnectedAsync();
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
     public async Task CallerCancellationAfterSendLeavesPushOpenUntilClose()
     {
         await using var exchange = new PendingExchange();
@@ -504,6 +546,8 @@ public sealed class WebSocketShutdownTests
         }
 
         await exchange.Engine.CloseAsync().WaitAsync(exchange.Deadline);
+        exchange.Engine.Dispose();
+        Assert.AreEqual(0, connection.DisposeCount);
         connection.Close.SetResult();
         await connection.Disposed.Task.WaitAsync(exchange.Deadline);
 

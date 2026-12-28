@@ -7,13 +7,11 @@ internal sealed class TiebaWebSocketConnectionContext(
     CancellationTokenSource lifetimeSource)
     : IDisposable
 {
-    private int _shutdownStarted;
-
     internal ITiebaWebSocketConnection Connection { get; } = connection;
 
     internal CancellationTokenSource LifetimeSource { get; } = lifetimeSource;
 
-    internal CancellationToken CancellationToken => LifetimeSource.Token;
+    internal CancellationToken CancellationToken { get; } = lifetimeSource.Token;
 
     internal TiebaWebSocketMessageRouter Router { get; } = new();
 
@@ -31,6 +29,6 @@ internal sealed class TiebaWebSocketConnectionContext(
 
     internal bool TryBeginShutdown()
     {
-        return Interlocked.Exchange(ref _shutdownStarted, 1) == 0;
+        return Router.TryStopAccepting();
     }
 }

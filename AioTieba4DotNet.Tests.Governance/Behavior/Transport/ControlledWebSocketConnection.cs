@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Threading;
@@ -19,6 +20,11 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     private int _disposeCount;
 
     internal TaskCompletionSource Sent { get; } = new(Options);
+    internal TaskCompletionSource Connecting { get; } = new(Options);
+    internal Action? OnCreate { get; set; }
+    internal Func<CancellationToken, Task>? OnConnect { get; init; }
+    internal int LastRequestId { get; private set; }
+    internal int LastCommand { get; private set; }
     internal TaskCompletionSource Receiving { get; } = new(Options);
     internal TaskCompletionSource Delaying { get; } = new(Options);
     internal TaskCompletionSource<WebSocketCloseStatus> Closing { get; } = new(Options);
@@ -40,20 +46,24 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     {
         if (Interlocked.Increment(ref _createCount) != 1)
             throw new InvalidOperationException("This fixture supplies a single connection.");
+        OnCreate?.Invoke();
         return this;
     }
 
-    public Task ConnectAsync(CancellationToken cancellationToken)
+    public async Task ConnectAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Connecting.TrySetResult();
+        if (OnConnect != null) await OnConnect(cancellationToken);
         State = WebSocketState.Open;
-        return Task.CompletedTask;
     }
 
     public Task SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _sendCount);
         cancellationToken.ThrowIfCancellationRequested();
+        LastCommand = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[1..]);
+        LastRequestId = BinaryPrimitives.ReadInt32BigEndian(buffer.Span[5..]);
         Sent.TrySetResult();
         return Task.CompletedTask;
     }
@@ -63,7 +73,8 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         if (_frames.TryDequeue(out var frame)) return Task.FromResult<byte[]?>(frame);
 
         ReceiveToken = cancellationToken;
-        Receiving.TrySetResult();
+        if (!Receiving.TrySetResult())
+            return new TaskCompletionSource<byte[]?>(Options).Task.WaitAsync(cancellationToken);
         return HoldBackgroundTasks ? Receive.Task : Receive.Task.WaitAsync(cancellationToken);
     }
 

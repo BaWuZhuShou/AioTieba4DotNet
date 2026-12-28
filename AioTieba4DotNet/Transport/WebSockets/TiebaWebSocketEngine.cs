@@ -19,44 +19,54 @@ internal sealed class TiebaWebSocketEngine(
     : IDisposable
 {
     private readonly SemaphoreSlim _connectLock = new(1, 1);
-    private readonly CancellationTokenSource _lifetimeSource = new();
     private readonly object _syncRoot = new();
     private TiebaWebSocketConnectionContext? _currentConnection;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private int _connectUsers;
     private int _reqIdCounter = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     public void Dispose()
     {
-        if (_disposed) return;
-
-        _disposed = true;
-        _lifetimeSource.Cancel();
-        _lifetimeSource.Dispose();
-        _connectLock.Dispose();
-
-        if (TryGetCurrentConnection(out var connection))
+        TiebaWebSocketConnectionContext? connection;
+        lock (_syncRoot)
         {
-            lock (_syncRoot)
-            {
-                if (ReferenceEquals(_currentConnection, connection)) _currentConnection = null;
-            }
-
-            connection!.Router.FailPending(new TiebaWebSocketConnectionLostException(
-                "The WebSocket engine was disposed before pending requests completed."));
-            connection.Router.Complete();
-            connection.LifetimeSource.Cancel();
-            connection.Dispose();
+            if (_disposed) return;
+            _disposed = true;
+            if (_connectUsers == 0) _connectLock.Dispose();
+            connection = _currentConnection;
+            if (connection == null || !TryDetach(connection)) return;
         }
+
+        Exception? cancellationFailure = null;
+        try
+        {
+            connection.LifetimeSource.Cancel();
+        }
+        catch (Exception exception)
+        {
+            cancellationFailure = exception;
+        }
+
+        var (failure, _) = FinishConnection(connection, null, cancellationFailure,
+            "The WebSocket engine was disposed before pending requests completed.");
+        if (failure != null) ExceptionDispatchInfo.Throw(failure);
     }
 
     internal async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
-        ThrowIfDisposed();
         if (TryGetOpenConnection(out _)) return;
 
-        await _connectLock.WaitAsync(cancellationToken);
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            _connectUsers++;
+        }
+
+        var acquired = false;
         try
         {
+            await _connectLock.WaitAsync(cancellationToken);
+            acquired = true;
             ThrowIfDisposed();
             if (TryGetOpenConnection(out _)) return;
 
@@ -64,12 +74,16 @@ internal sealed class TiebaWebSocketEngine(
                 await ShutdownConnectionAsync(staleConnection!, false, null,
                     CancellationToken.None);
 
-            var connection = await OpenConnectionAsync(cancellationToken);
-            SetCurrentConnection(connection);
+            await OpenConnectionAsync(cancellationToken);
         }
         finally
         {
-            _connectLock.Release();
+            if (acquired) _connectLock.Release();
+            lock (_syncRoot)
+            {
+                // 排队者和持有者都退出后才能释放信号量。
+                if (--_connectUsers == 0 && _disposed) _connectLock.Dispose();
+            }
         }
     }
 
@@ -146,16 +160,24 @@ internal sealed class TiebaWebSocketEngine(
             "WebSocket transport was not available after the connection attempt finished.");
     }
 
-    private async Task<TiebaWebSocketConnectionContext> OpenConnectionAsync(CancellationToken cancellationToken)
+    private async Task OpenConnectionAsync(CancellationToken cancellationToken)
     {
-        var connection = new TiebaWebSocketConnectionContext(connectionFactory.CreateConnection(),
-            CancellationTokenSource.CreateLinkedTokenSource(_lifetimeSource.Token));
-        SetCurrentConnection(connection);
+        ThrowIfDisposed();
+        var connection = new TiebaWebSocketConnectionContext(connectionFactory.CreateConnection(), new());
+        if (!TryPublish(connection))
+        {
+            connection.Dispose();
+            throw new ObjectDisposedException(nameof(TiebaWebSocketEngine));
+        }
 
         try
         {
-            await connection.Connection.ConnectAsync(cancellationToken);
-            connection.ListenTask = Task.Run(() => ListenLoopAsync(connection), CancellationToken.None);
+            await ConnectSocketAsync(connection, cancellationToken);
+            lock (_syncRoot)
+            {
+                EnsureCurrent(connection);
+                connection.ListenTask = Task.Run(() => ListenLoopAsync(connection), CancellationToken.None);
+            }
 
             if (accountProvider() is { } account)
             {
@@ -163,8 +185,11 @@ internal sealed class TiebaWebSocketEngine(
                 await SendTrackedAsync(connection, 1001, handshakePayload, false, cancellationToken);
             }
 
-            connection.HeartbeatTask = Task.Run(() => HeartbeatLoopAsync(connection), CancellationToken.None);
-            return connection;
+            lock (_syncRoot)
+            {
+                EnsureCurrent(connection);
+                connection.HeartbeatTask = Task.Run(() => HeartbeatLoopAsync(connection), CancellationToken.None);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -191,12 +216,7 @@ internal sealed class TiebaWebSocketEngine(
             throw await HandleUnavailableConnectionAsync(connection,
                 "WebSocket connect/handshake failed before the request pipeline became available.", exception);
         }
-        catch (ObjectDisposedException exception)
-        {
-            throw await HandleUnavailableConnectionAsync(connection,
-                "WebSocket connect/handshake failed before the request pipeline became available.", exception);
-        }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException exception) when (exception is not ObjectDisposedException || !_disposed)
         {
             throw await HandleUnavailableConnectionAsync(connection,
                 "WebSocket connect/handshake failed before the request pipeline became available.", exception);
@@ -210,6 +230,31 @@ internal sealed class TiebaWebSocketEngine(
         {
             throw await HandleUnavailableConnectionAsync(connection,
                 "WebSocket connect/handshake failed before the request pipeline became available.", exception);
+        }
+    }
+
+    private void EnsureCurrent(TiebaWebSocketConnectionContext connection)
+    {
+        ThrowIfDisposed();
+        if (!ReferenceEquals(_currentConnection, connection))
+            throw new TiebaWebSocketConnectionLostException("The WebSocket was closed while connecting.");
+    }
+
+    private async Task ConnectSocketAsync(TiebaWebSocketConnectionContext connection, CancellationToken caller)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(caller, connection.CancellationToken);
+        try
+        {
+            await connection.Connection.ConnectAsync(linked.Token);
+        }
+        catch (OperationCanceledException exception) when (caller.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(exception.Message, exception, caller);
+        }
+        catch (OperationCanceledException exception) when (connection.CancellationToken.IsCancellationRequested)
+        {
+            ThrowIfDisposed();
+            throw new TiebaWebSocketConnectionLostException("The WebSocket was closed while connecting.", exception);
         }
     }
 
@@ -387,9 +432,11 @@ internal sealed class TiebaWebSocketEngine(
         Exception? failure, CancellationToken cancellationToken, bool awaitListenTask = true,
         bool awaitHeartbeatTask = true)
     {
-        if (!connection.TryBeginShutdown()) return;
+        lock (_syncRoot)
+        {
+            if (!TryDetach(connection)) return;
+        }
 
-        ClearCurrentConnection(connection);
         var propagateFailure = graceful;
         try
         {
@@ -425,14 +472,11 @@ internal sealed class TiebaWebSocketEngine(
 
         // 关闭者的取消不属于请求和推送。只有终结失败时，才需向关闭者追加独立错误。
         var readersFailure = WithBackgroundFailures(failure);
-        var callerFailure = cancellation == null
+        var beforeCleanup = cancellation == null
             ? readersFailure
             : WithBackgroundFailures(CombineFailures(cancellation, failure));
-        var cleanupFailed = false;
-        Finish(() => connection.Router.FailPending(readersFailure ?? new TiebaWebSocketConnectionLostException(
-            "The WebSocket connection closed before pending requests completed.")));
-        Finish(() => connection.Router.Complete(readersFailure));
-        Finish(connection.Dispose);
+        var (callerFailure, cleanupFailed) = FinishConnection(connection, readersFailure, beforeCleanup,
+            "The WebSocket connection closed before pending requests completed.");
 
         if (cancellation != null)
         {
@@ -442,7 +486,7 @@ internal sealed class TiebaWebSocketEngine(
                 cancellationToken);
         }
 
-        if (propagateFailure && callerFailure != null) ExceptionDispatchInfo.Throw(callerFailure);
+        if ((propagateFailure || cleanupFailed) && callerFailure != null) ExceptionDispatchInfo.Throw(callerFailure);
 
         async Task<Exception?> ObserveAsync(Task? task, bool shouldAwait)
         {
@@ -457,19 +501,29 @@ internal sealed class TiebaWebSocketEngine(
                 return exception;
             }
         }
+    }
 
-        void Finish(Action action)
+    private static (Exception? Failure, bool CleanupFailed) FinishConnection(TiebaWebSocketConnectionContext connection,
+        Exception? readersFailure, Exception? callerFailure, string disconnectMessage)
+    {
+        var cleanupFailed = false;
+        Finish(() => connection.Router.FailPending(readersFailure ??
+            new TiebaWebSocketConnectionLostException(disconnectMessage)), ref callerFailure, ref cleanupFailed);
+        Finish(() => connection.Router.Complete(readersFailure), ref callerFailure, ref cleanupFailed);
+        Finish(connection.Dispose, ref callerFailure, ref cleanupFailed);
+        return (callerFailure, cleanupFailed);
+    }
+
+    private static void Finish(Action action, ref Exception? callerFailure, ref bool cleanupFailed)
+    {
+        try
         {
-            try
-            {
-                action();
-            }
-            catch (Exception exception)
-            {
-                callerFailure = CombineFailures(callerFailure, exception);
-                cleanupFailed = true;
-                propagateFailure = true;
-            }
+            action();
+        }
+        catch (Exception exception)
+        {
+            callerFailure = CombineFailures(callerFailure, exception);
+            cleanupFailed = true;
         }
     }
 
@@ -570,11 +624,7 @@ internal sealed class TiebaWebSocketEngine(
 
     private bool TryGetOpenConnection(out TiebaWebSocketConnectionContext? connection)
     {
-        lock (_syncRoot)
-        {
-            connection = _currentConnection;
-            return connection is { IsOpen: true };
-        }
+        return TryGetCurrentConnection(out connection) && connection!.IsOpen;
     }
 
     private bool TryGetCurrentConnection(out TiebaWebSocketConnectionContext? connection)
@@ -586,20 +636,22 @@ internal sealed class TiebaWebSocketEngine(
         }
     }
 
-    private void SetCurrentConnection(TiebaWebSocketConnectionContext connection)
+    private bool TryPublish(TiebaWebSocketConnectionContext connection)
     {
         lock (_syncRoot)
         {
+            if (_disposed) return false;
             _currentConnection = connection;
+            return true;
         }
     }
 
-    private void ClearCurrentConnection(TiebaWebSocketConnectionContext connection)
+    // 调用方持有 _syncRoot，停止登记和摘除必须先于任何取消回调。
+    private bool TryDetach(TiebaWebSocketConnectionContext connection)
     {
-        lock (_syncRoot)
-        {
-            if (ReferenceEquals(_currentConnection, connection)) _currentConnection = null;
-        }
+        if (!connection.TryBeginShutdown()) return false;
+        if (ReferenceEquals(_currentConnection, connection)) _currentConnection = null;
+        return true;
     }
 
     private void ThrowIfDisposed()
