@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.WebSockets;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Channels;
@@ -161,6 +162,12 @@ public sealed class WebSocketShutdownTests
         var send = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.SendCompletion = send.Task;
         var sending = exchange.Engine.SendAsync(43, [2]);
+        await connection.SecondSent.Task.WaitAsync(exchange.Deadline);
+        var id = connection.LastRequestId;
+        // 关闭会先摘除连接、取消推送。保留旧路由，直接验证它不会再认领迟到响应。
+        var field = typeof(TiebaWebSocketEngine).GetField("_currentConnection",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        var router = Assert.IsInstanceOfType<TiebaWebSocketConnectionContext>(field?.GetValue(exchange.Engine)).Router;
         var closing = exchange.Engine.CloseAsync();
         await connection.Closing.Task.WaitAsync(exchange.Deadline);
 
@@ -171,6 +178,7 @@ public sealed class WebSocketShutdownTests
         Assert.AreSame(failure, error.InnerException);
         Assert.IsFalse(closing.IsCompleted);
         Assert.IsFalse(exchange.Request.IsCompleted);
+        Assert.IsFalse(router.TryCompletePending(new WSRes { Cmd = 43, ReqId = id }));
         connection.Close.SetResult();
         await closing.WaitAsync(exchange.Deadline);
         await exchange.AssertDisconnectedAsync();

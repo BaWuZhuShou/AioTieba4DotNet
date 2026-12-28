@@ -264,10 +264,9 @@ internal sealed class TiebaWebSocketEngine(
         cancellationToken.ThrowIfCancellationRequested();
 
         var reqId = Interlocked.Increment(ref _reqIdCounter);
-        var pending = connection.Router.RegisterPending(reqId);
         var buffer = frameCodec.Pack(data, cmd, reqId, accountProvider(), encrypt);
-        using var registration =
-            cancellationToken.Register(() => connection.Router.CancelPending(reqId, cancellationToken));
+        var pending = connection.Router.RegisterPending(reqId, cancellationToken);
+        using var registration = pending.Registration;
 
         try
         {
@@ -275,7 +274,7 @@ internal sealed class TiebaWebSocketEngine(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            connection.Router.CancelPending(reqId, cancellationToken);
+            connection.Router.CancelPending(reqId, pending.Task, cancellationToken);
         }
         catch (Exception exception) when (exception is WebSocketException or IOException or InvalidOperationException)
         {
@@ -290,13 +289,20 @@ internal sealed class TiebaWebSocketEngine(
                 // 自己负责清理时，清理错误也不能改写先到的回复或个人取消。
                 return await pending.Task;
             }
+            catch
+            {
+                // 关闭方已向请求发布故障，外层仍需传播包含清理错误的完整异常。
+                _ = pending.Task.Exception;
+                throw;
+            }
 
             // 其他关闭方若仍在等待后台任务，当前发送失败不能再等它结算。
-            if (!pending.Task.IsCompleted) throw failure;
+            if (connection.Router.TryRemovePending(reqId, pending.Task)) throw failure;
         }
-        catch (Exception) when (pending.Task.IsCompleted)
+        catch
         {
-            // 迟到的独立取消或其他发送异常不能覆盖路由终态，沿用下面的结果和异常映射。
+            // 发送先失败则撤销登记并保留原异常，否则读取路由已发布的结果。
+            if (connection.Router.TryRemovePending(reqId, pending.Task)) throw;
         }
 
         try

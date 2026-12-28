@@ -19,31 +19,50 @@ internal sealed class TiebaWebSocketMessageRouter
         }
     }
 
-    internal TaskCompletionSource<WSRes> RegisterPending(int reqId)
+    internal (Task<WSRes> Task, CancellationTokenRegistration Registration) RegisterPending(int reqId,
+        CancellationToken cancellationToken = default)
     {
-        lock (_pending)
+        var pending = new TaskCompletionSource<WSRes>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // 先绑定取消，锁内再检查令牌。登记前已执行的回调不会丢失，锁内也无需等待回调退出。
+        var registration = cancellationToken.Register(() => CancelPending(reqId, pending.Task, cancellationToken));
+        try
         {
-            if (_stopped)
-                throw new TiebaWebSocketConnectionLostException("The WebSocket connection is closing.");
-
-            var tcs = new TaskCompletionSource<WSRes>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!_pending.TryAdd(reqId, tcs))
-                throw new InvalidOperationException($"A pending WebSocket request with reqId {reqId} already exists.");
-            return tcs;
+            lock (_pending)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_stopped)
+                    throw new TiebaWebSocketConnectionLostException("The WebSocket connection is closing.");
+                if (!_pending.TryAdd(reqId, pending))
+                    throw new InvalidOperationException($"A pending WebSocket request with reqId {reqId} already exists.");
+                return (pending.Task, registration);
+            }
+        }
+        catch
+        {
+            registration.Dispose();
+            throw;
         }
     }
 
-    internal void CancelPending(int reqId, CancellationToken cancellationToken)
+    internal void CancelPending(int reqId, Task<WSRes> task, CancellationToken cancellationToken)
     {
         lock (_pending)
         {
-            if (_pending.Remove(reqId, out var pending)) pending.TrySetCanceled(cancellationToken);
+            TakePending(reqId, task)?.TrySetCanceled(cancellationToken);
         }
     }
 
-    internal bool TryRemovePending(int reqId, out TaskCompletionSource<WSRes>? pending)
+    internal bool TryRemovePending(int reqId, Task<WSRes> task)
     {
-        lock (_pending) return _pending.Remove(reqId, out pending);
+        lock (_pending) return TakePending(reqId, task) != null;
+    }
+
+    // 调用方持有路由锁。迟到的取消和发送故障不能移除复用同一序号的新请求。
+    private TaskCompletionSource<WSRes>? TakePending(int reqId, Task<WSRes> task)
+    {
+        if (!_pending.TryGetValue(reqId, out var pending) || pending.Task != task) return null;
+        _pending.Remove(reqId);
+        return pending;
     }
 
     internal bool TryCompletePending(WSRes response)
