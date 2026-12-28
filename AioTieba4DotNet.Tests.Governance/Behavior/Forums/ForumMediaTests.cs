@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Forums;
@@ -89,13 +90,13 @@ public sealed class ForumMediaTests
     {
         using var transport = new ForumLookupTestTransport();
         using var client = transport.CreateTiebaClient();
-        const string raw = "http://images.example/bytes.png?version=1";
-        const string image = "https://images.example/photo.png";
+        var raw = HttpRequestAddress.Create("images.example", "/bytes.png", "version=1");
+        var image = new Uri("https://images.example/photo.png");
         ExpectPng(transport, raw);
         ExpectPng(transport, image);
 
-        var bytes = await client.Forums.GetImageBytesAsync(raw);
-        var result = await client.Forums.GetImageAsync(image);
+        var bytes = await client.Forums.GetImageBytesAsync(raw.AbsoluteUri);
+        var result = await client.Forums.GetImageAsync(image.AbsoluteUri);
 
         CollectionAssert.AreEqual(PngHeader(), bytes.Data);
         Assert.AreEqual(ForumImageFormat.Png, result.Format);
@@ -112,8 +113,8 @@ public sealed class ForumMediaTests
     {
         using var transport = new ForumLookupTestTransport();
         using var client = transport.CreateTiebaClient();
-        ExpectPng(transport, "http://imgsrc.baidu.com" + hashPath);
-        ExpectPng(transport, "http://tb.himg.baidu.com" + portraitPath);
+        ExpectPng(transport, HttpRequestAddress.Create("imgsrc.baidu.com", hashPath));
+        ExpectPng(transport, HttpRequestAddress.Create("tb.himg.baidu.com", portraitPath));
 
         var image = await client.Forums.GetImageByHashAsync("abc", size);
         var portrait = await client.Forums.GetPortraitAsync("user", size);
@@ -143,12 +144,12 @@ public sealed class ForumMediaTests
         0, 0, 0, 3, 0, 0, 0, 2
     ];
 
-    private static void ExpectPng(ForumLookupTestTransport transport, string url)
+    private static void ExpectPng(ForumLookupTestTransport transport, Uri expected)
     {
-        transport.Expect(new Uri(url).AbsolutePath, (request, _) =>
+        transport.Expect(expected.AbsolutePath, (request, _) =>
         {
             Assert.AreEqual(HttpMethod.Get, request.Method);
-            Assert.AreEqual(url, request.RequestUri!.AbsoluteUri);
+            Assert.AreEqual(expected.AbsoluteUri, request.RequestUri!.AbsoluteUri);
             Assert.AreEqual("tieba.baidu.com", request.Headers.GetValues("Referer").Single());
             Assert.AreEqual("gzip, deflate", request.Headers.AcceptEncoding.ToString());
             Assert.IsTrue(request.Headers.CacheControl!.NoCache);

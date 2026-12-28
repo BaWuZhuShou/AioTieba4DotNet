@@ -85,7 +85,7 @@ public sealed class ForumDiscoveryRequestTests
         transport.Expect(SearchPath, async (request, ct) =>
         {
             Assert.AreEqual(HttpMethod.Post, request.Method);
-            Assert.AreEqual("http://tiebac.baidu.com/c/s/searchpost", request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", SearchPath);
             var form = await request.Content!.ReadAsStringAsync(ct);
             Assert.StartsWith("_client_version=12.64.1.1&kw=A%2BB&only_thread=1&pn=2&rn=13&sm=2&word=C%23+%26+D&sign=",
                 form);
@@ -397,7 +397,7 @@ public sealed class ForumDiscoveryRequestTests
         transport.Expect(path, async (request, ct) =>
         {
             Assert.AreEqual(HttpMethod.Post, request.Method);
-            Assert.AreEqual($"http://tiebac.baidu.com{path}?cmd={command}", request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", path, $"cmd={command}");
             Assert.AreEqual("protobuf", request.Headers.GetValues("x_bd_data_type").Single());
             var payload = await MultipartProtobuf.ReadAsync(request, ct);
             inspect(payload);

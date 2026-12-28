@@ -43,7 +43,7 @@ public sealed class AdminReadRequestTests
         transport.Expect(InfoPath, async (request, ct) =>
         {
             Assert.AreEqual(HttpMethod.Post, request.Method);
-            Assert.AreEqual("http://tiebac.baidu.com/c/f/forum/getBawuInfo?cmd=301007", request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", InfoPath, "cmd=301007");
             var payload = await MultipartProtobuf.ReadAsync(request, ct);
             var body = await request.Content!.ReadAsByteArrayAsync(ct);
             var header = "Content-Disposition: form-data; name=\"data\"; filename=\"file\"\r\n"u8;

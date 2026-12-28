@@ -362,8 +362,7 @@ public sealed class ThreadManagementRequestTests
     private static async Task<HttpResponseMessage> RespondWithTabsAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Assert.AreEqual(HttpMethod.Post, request.Method);
-        Assert.AreEqual("http://tiebac.baidu.com/c/f/forum/searchPostForum?cmd=309466",
-            request.RequestUri!.AbsoluteUri);
+        HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", TabPath, "cmd=309466");
         Assert.Contains("protobuf", request.Headers.GetValues("x_bd_data_type"));
         var payload = await MultipartProtobuf.ReadAsync(request, ct);
         var body = await request.Content!.ReadAsByteArrayAsync(ct);

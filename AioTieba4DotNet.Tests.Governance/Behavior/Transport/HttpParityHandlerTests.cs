@@ -69,7 +69,7 @@ public sealed class HttpParityHandlerTests
     [TestMethod]
     [DataRow("https://himg.baidu.com/portrait", "https://tieba.baidu.com/p/42", "tieba.baidu.com")]
     [DataRow("https://imgsrc.baidu.com/image", "https://other.invalid/p/42", "https://other.invalid/p/42")]
-    [DataRow("https://imgsrc.baidu.com/image", "http://[bad", "http://[bad")]
+    [DataRow("https://imgsrc.baidu.com/image", "https://[bad", "https://[bad")]
     [DataRow("https://imgsrc.baidu.com/image", null, null)]
     [DataRow("https://tieba.baidu.com/page", "https://tieba.baidu.com/p/42", "https://tieba.baidu.com/p/42")]
     public async Task InferredWebRequestNormalizesOnlyImageReferersFromTieba(

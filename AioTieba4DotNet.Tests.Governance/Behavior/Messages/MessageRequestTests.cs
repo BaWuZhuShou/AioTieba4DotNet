@@ -230,7 +230,7 @@ public sealed class MessageRequestTests
         transport.Expect(RepliesPath, async (request, ct) =>
         {
             Assert.AreEqual(HttpMethod.Post, request.Method);
-            Assert.AreEqual("http://tiebac.baidu.com/c/u/feed/replyme?cmd=303007", request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", RepliesPath, "cmd=303007");
             var payload = await MultipartProtobuf.ReadAsync(request, ct);
             AssertReplyRequest(payload, "4");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(ReplyPage().ToByteArray()) };

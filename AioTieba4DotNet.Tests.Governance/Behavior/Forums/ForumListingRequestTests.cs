@@ -10,6 +10,7 @@ using AioTieba4DotNet.Api.GetStatistics;
 using AioTieba4DotNet.Contracts;
 using AioTieba4DotNet.Models.Forums;
 using AioTieba4DotNet.Tests.Governance.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using AioTieba4DotNet.Transport.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -130,7 +131,7 @@ public sealed class ForumListingRequestTests
         if (byId) transport.ExpectDetail(17, 17, "sample");
         transport.Expect(MemberPath, (request, _) =>
         {
-            AssertWebGet(request, "http://tieba.baidu.com/bawu2/platform/listMemberInfo?word=sample&pn=3&ie=utf-8");
+            AssertWebGet(request, MemberPath, "word=sample&pn=3&ie=utf-8");
             Assert.AreEqual($"BDUSS={Bduss}; STOKEN={stoken}", request.Headers.GetValues("Cookie").Single());
             return Task.FromResult(JsonResponse("""
                 <div class="name_wrap"><a title="A&amp;B" href="/home?id=tb.fixture">A</a>
@@ -157,7 +158,7 @@ public sealed class ForumListingRequestTests
         transport.ExpectDetail(17, 17, "sample");
         transport.Expect(RankPath, (request, _) =>
         {
-            AssertWebGet(request, "http://tieba.baidu.com/sign/index?kw=sample&type=3&pn=2&ie=utf-8");
+            AssertWebGet(request, RankPath, "kw=sample&type=3&pn=2&ie=utf-8");
             Assert.IsFalse(request.Headers.Contains("Cookie"));
             return Task.FromResult(JsonResponse("""
                 <table><tr class="j_rank_row"><td>1</td><td><a>forum</a></td>
@@ -167,7 +168,7 @@ public sealed class ForumListingRequestTests
         });
         transport.Expect(RankPath, (request, _) =>
         {
-            AssertWebGet(request, "http://tieba.baidu.com/sign/index?kw=sample&type=2&pn=1&ie=utf-8");
+            AssertWebGet(request, RankPath, "kw=sample&type=2&pn=1&ie=utf-8");
             return Task.FromResult(JsonResponse("<table></table>"));
         });
 
@@ -258,10 +259,10 @@ public sealed class ForumListingRequestTests
         transport.AssertComplete(StatusPath, StatisticsPath, RoomPath);
     }
 
-    private static void AssertWebGet(HttpRequestMessage request, string url)
+    private static void AssertWebGet(HttpRequestMessage request, string path, string query)
     {
         Assert.AreEqual(HttpMethod.Get, request.Method);
-        Assert.AreEqual(url, request.RequestUri!.AbsoluteUri);
+        HttpRequestAddress.AssertMatches(request.RequestUri, "tieba.baidu.com", path, query);
         Assert.AreEqual("gzip, deflate", request.Headers.AcceptEncoding.ToString());
         Assert.IsTrue(request.Headers.CacheControl!.NoCache);
         Assert.StartsWith("aiotieba/", request.Headers.UserAgent.ToString());

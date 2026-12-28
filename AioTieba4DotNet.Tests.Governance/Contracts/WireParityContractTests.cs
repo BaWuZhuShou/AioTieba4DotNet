@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Tests.Platform.Contracts;
+using AioTieba4DotNet.Tests.Governance.Support;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AioTieba4DotNet.Tests.Governance.Contracts;
@@ -91,7 +92,7 @@ public sealed class WireParityContractTests
     [TestMethod]
     public async Task WireParityDetectsSchemeDrift()
     {
-        var imageUri = new Uri("http://imgsrc.baidu.com/forum/pic/item/demo.jpg");
+        var imageUri = HttpRequestAddress.Create("imgsrc.baidu.com", "/forum/pic/item/demo.jpg");
         var actual = RetainedTransportParitySupport.ObserveRequest(await RetainedTransportParitySupport.CaptureGetImagesRequestAsync(imageUri));
         var forcedSchemeDrift = RetainedTransportParitySupport.CreateExpectedGetImagesUpstream(new Uri("https://imgsrc.baidu.com/forum/pic/item/demo.jpg"));
 

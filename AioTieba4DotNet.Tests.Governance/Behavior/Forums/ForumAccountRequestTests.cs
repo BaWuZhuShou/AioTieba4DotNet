@@ -268,7 +268,7 @@ public sealed class ForumAccountRequestTests
         transport.Expect(LegacyListPath, (request, _) =>
         {
             Assert.AreEqual(HttpMethod.Get, request.Method);
-            Assert.AreEqual("http://tieba.baidu.com/mg/o/getForumHome?pn=2&rn=16", request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tieba.baidu.com", LegacyListPath, "pn=2&rn=16");
             return Task.FromResult(JsonResponse("""
                 {"errno":0,"data":{"like_forum":{
                   "list":[{"forum_id":34,"forum_name":"legacy","level_id":8}],
@@ -450,8 +450,7 @@ public sealed class ForumAccountRequestTests
         transport.Expect(DislikeListPath, async (request, ct) =>
         {
             Assert.AreEqual(HttpMethod.Post, request.Method);
-            Assert.AreEqual("http://tiebac.baidu.com/c/u/user/getDislikeList?cmd=309692",
-                request.RequestUri!.AbsoluteUri);
+            HttpRequestAddress.AssertMatches(request.RequestUri, "tiebac.baidu.com", DislikeListPath, "cmd=309692");
             var payload = await MultipartProtobuf.ReadAsync(request, ct);
             AssertDislikeRequest(payload);
             return new HttpResponseMessage(HttpStatusCode.OK)
