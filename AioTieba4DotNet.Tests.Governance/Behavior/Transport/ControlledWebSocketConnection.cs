@@ -26,6 +26,9 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     internal TaskCompletionSource<byte[]?> Receive { get; } = new(Options);
     internal TaskCompletionSource Heartbeat { get; } = new(Options);
     internal TaskCompletionSource Close { get; } = new(Options);
+    internal TaskCompletionSource<Exception?> CloseCompleted { get; } = new(Options);
+    internal CancellationToken ReceiveToken { get; private set; }
+    internal Exception? DisposeFailure { get; set; }
     internal bool HoldBackgroundTasks { get; init; }
     internal int CreateCount => Volatile.Read(ref _createCount);
     internal int SendCount => Volatile.Read(ref _sendCount);
@@ -59,6 +62,7 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
     {
         if (_frames.TryDequeue(out var frame)) return Task.FromResult<byte[]?>(frame);
 
+        ReceiveToken = cancellationToken;
         Receiving.TrySetResult();
         return HoldBackgroundTasks ? Receive.Task : Receive.Task.WaitAsync(cancellationToken);
     }
@@ -69,12 +73,21 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         return HoldBackgroundTasks ? Heartbeat.Task : Heartbeat.Task.WaitAsync(cancellationToken);
     }
 
-    public Task CloseAsync(WebSocketCloseStatus closeStatus, string statusDescription,
+    public async Task CloseAsync(WebSocketCloseStatus closeStatus, string statusDescription,
         CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _closeCount);
         Closing.TrySetResult(closeStatus);
-        return Close.Task.WaitAsync(cancellationToken);
+        try
+        {
+            await Close.Task.WaitAsync(cancellationToken);
+            CloseCompleted.TrySetResult(null);
+        }
+        catch (Exception exception)
+        {
+            CloseCompleted.TrySetResult(exception);
+            throw;
+        }
     }
 
     public void Dispose()
@@ -82,5 +95,6 @@ internal sealed class ControlledWebSocketConnection(params byte[][] initialFrame
         Interlocked.Increment(ref _disposeCount);
         State = WebSocketState.Closed;
         Disposed.TrySetResult();
+        if (DisposeFailure != null) throw DisposeFailure;
     }
 }

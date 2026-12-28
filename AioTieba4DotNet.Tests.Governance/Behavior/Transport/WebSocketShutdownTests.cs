@@ -155,6 +155,26 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
+    public async Task DisposeReportsFailureOnceAfterCompletingReaders()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var dispose = new IOException("dispose");
+        connection.DisposeFailure = dispose;
+
+        Assert.AreSame(dispose, Assert.ThrowsExactly<IOException>(exchange.Engine.Dispose));
+        exchange.Engine.Dispose();
+
+        Assert.IsFalse(await exchange.Push.WaitAsync(exchange.Deadline));
+        await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+        Assert.AreEqual(0, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(1, connection.SendCount);
+    }
+
+    [TestMethod]
     public async Task CallerCancellationAfterSendLeavesPushOpenUntilClose()
     {
         await using var exchange = new PendingExchange();
@@ -230,29 +250,233 @@ public sealed class WebSocketShutdownTests
     }
 
     [TestMethod]
-    public async Task CanceledCloseCurrentlyLeavesConnectionUndisposedAndBothReadersPending()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CanceledCloseCleansUpBeforeReturning(bool preCanceled)
     {
         await using var exchange = new PendingExchange();
         await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        using var caller = new CancellationTokenSource();
+        if (preCanceled) caller.Cancel();
+
+        var closing = exchange.Engine.CloseAsync(caller.Token);
+        Assert.AreEqual(WebSocketCloseStatus.NormalClosure, await connection.Closing.Task.WaitAsync(exchange.Deadline));
+        if (!preCanceled) caller.Cancel();
+
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
+        Assert.AreEqual(caller.Token, error.CancellationToken);
+        Assert.IsTrue(closing.IsCanceled);
+        Assert.AreEqual(1, connection.DisposeCount);
+        await exchange.AssertDisconnectedAsync();
+
+        await exchange.Engine.CloseAsync(caller.Token).WaitAsync(exchange.Deadline);
+        exchange.Engine.Dispose();
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CanceledCloseReportsCallerTokenWhenSocketUsesAnotherToken(bool useLinkedToken)
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        using var caller = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(caller.Token);
+        caller.Cancel();
+        var original = new OperationCanceledException(useLinkedToken ? linked.Token : default);
+        connection.Close.SetException(original);
+
+        var closing = exchange.Engine.CloseAsync(caller.Token);
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
+        Assert.IsTrue(closing.IsCanceled);
+        Assert.AreEqual(caller.Token, error.CancellationToken);
+        Assert.AreSame(original, error.InnerException);
+        await exchange.AssertDisconnectedAsync();
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    public async Task SocketCancellationWithoutCallerCancellationReachesReadersAsIndependentFailure()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        using var caller = new CancellationTokenSource();
+        var original = new OperationCanceledException(new CancellationToken(true));
+        connection.Close.SetException(original);
+
+        var closing = exchange.Engine.CloseAsync(caller.Token);
+        Assert.AreSame(original, await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            closing.WaitAsync(exchange.Deadline)));
+        Assert.AreSame(original, await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline)));
+        Assert.AreSame(original, await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    public async Task CancellationAfterSocketCloseSucceedsDoesNotChangeOutcome()
+    {
+        await using var exchange = new PendingExchange(holdBackgroundTasks: true);
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
         using var caller = new CancellationTokenSource();
 
         var closing = exchange.Engine.CloseAsync(caller.Token);
-        await exchange.Connection.Closing.Task.WaitAsync(exchange.Deadline);
+        await connection.Closing.Task.WaitAsync(exchange.Deadline);
+        connection.Close.SetResult();
+        Assert.IsNull(await connection.CloseCompleted.Task.WaitAsync(exchange.Deadline));
         caller.Cancel();
-        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
-        Assert.AreEqual(caller.Token, error.CancellationToken);
+        Assert.IsFalse(closing.IsCompleted);
+        connection.Receive.SetCanceled();
+        connection.Heartbeat.SetCanceled();
+        await closing.WaitAsync(exchange.Deadline);
 
-        await exchange.Engine.CloseAsync().WaitAsync(exchange.Deadline);
-        exchange.Engine.Dispose();
-        Assert.AreEqual(1, exchange.Connection.CloseCount);
-        Assert.AreEqual(0, exchange.Connection.DisposeCount);
-        Assert.IsFalse(exchange.Request.IsCompleted);
-        Assert.IsFalse(exchange.Push.IsCompleted);
+        exchange.AssertClosedOnce();
+        await exchange.AssertDisconnectedAsync();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CanceledClosePreservesIndependentCancellationAndBackgroundFailures(bool disposeFails)
+    {
+        await using var exchange = new PendingExchange(holdBackgroundTasks: true);
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        using var caller = new CancellationTokenSource();
+        var request = exchange.Engine.SendAsync(43, [2], cancellationToken: exchange.Deadline);
+        var listener = new FormatException("listener");
+        var heartbeat = new TiebaProtocolException("heartbeat");
+        var dispose = new IOException("dispose");
+        if (disposeFails) connection.DisposeFailure = dispose;
+
+        var closing = exchange.Engine.CloseAsync(caller.Token);
+        await connection.Closing.Task.WaitAsync(exchange.Deadline);
         await exchange.CancelRequestAsync();
-        exchange.PushCaller.Cancel();
-        var canceled = await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            exchange.Push.WaitAsync(exchange.Deadline));
-        Assert.AreEqual(exchange.PushCaller.Token, canceled.CancellationToken);
+        caller.Cancel();
+        var original = await connection.CloseCompleted.Task.WaitAsync(exchange.Deadline);
+        connection.Heartbeat.SetException(heartbeat);
+        Assert.IsFalse(closing.IsCompleted);
+        Assert.IsFalse(request.IsCompleted);
+        Assert.IsFalse(exchange.Push.IsCompleted);
+        Assert.AreEqual(0, connection.DisposeCount);
+        connection.Receive.SetException(listener);
+
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
+        Assert.IsTrue(closing.IsCanceled);
+        Assert.AreEqual(caller.Token, error.CancellationToken);
+        if (disposeFails)
+        {
+            var beforeDispose = AssertPair(error.InnerException, dispose);
+            var beforeHeartbeat = AssertPair(beforeDispose, heartbeat);
+            Assert.AreSame(original, AssertPair(beforeHeartbeat, listener));
+        }
+        else
+        {
+            Assert.AreSame(original, error);
+        }
+
+        Assert.IsTrue(exchange.Request.IsCanceled);
+        var failures = await Assert.ThrowsExactlyAsync<AggregateException>(() => request.WaitAsync(exchange.Deadline));
+        Assert.AreSame(listener, AssertPair(failures, heartbeat));
+        Assert.AreSame(failures, await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        exchange.AssertClosedOnce(expectedSends: 2);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposeFailureDoesNotChangeCompletedReaders(bool cancelClose)
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        using var caller = new CancellationTokenSource();
+        var dispose = new IOException("dispose");
+        connection.DisposeFailure = dispose;
+
+        var closing = exchange.Engine.CloseAsync(caller.Token);
+        await connection.Closing.Task.WaitAsync(exchange.Deadline);
+        if (cancelClose)
+        {
+            caller.Cancel();
+            var original = await connection.CloseCompleted.Task.WaitAsync(exchange.Deadline);
+            var error = await Assert.ThrowsAsync<OperationCanceledException>(() => closing.WaitAsync(exchange.Deadline));
+            Assert.IsTrue(closing.IsCanceled);
+            Assert.AreEqual(caller.Token, error.CancellationToken);
+            Assert.AreSame(original, AssertPair(error.InnerException, dispose));
+        }
+        else
+        {
+            connection.Close.SetResult();
+            Assert.AreSame(dispose, await Assert.ThrowsExactlyAsync<IOException>(() =>
+                closing.WaitAsync(exchange.Deadline)));
+        }
+
+        await exchange.AssertDisconnectedAsync();
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    public async Task UnexpectedCloseFailurePrecedesDisposeFailureAndReachesReaders()
+    {
+        await using var exchange = new PendingExchange();
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var close = new FormatException("close");
+        var dispose = new IOException("dispose");
+        connection.DisposeFailure = dispose;
+        connection.Close.SetException(close);
+
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            exchange.Engine.CloseAsync().WaitAsync(exchange.Deadline));
+        Assert.AreSame(close, AssertPair(error, dispose));
+        Assert.AreSame(close, await Assert.ThrowsExactlyAsync<FormatException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline)));
+        Assert.AreSame(close, await Assert.ThrowsExactlyAsync<FormatException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        exchange.AssertClosedOnce();
+    }
+
+    [TestMethod]
+    public async Task ThrowingLifetimeCallbackDoesNotSkipCloseOrBackgroundObservation()
+    {
+        await using var exchange = new PendingExchange(holdBackgroundTasks: true);
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var callback = new FormatException("callback");
+        using var registration = connection.ReceiveToken.Register(() => throw callback);
+        var close = new IOException("close");
+        var heartbeat = new FormatException("heartbeat");
+        connection.Close.SetException(close);
+
+        var closing = exchange.Engine.CloseAsync();
+        connection.Receive.SetCanceled();
+        connection.Heartbeat.SetException(heartbeat);
+
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() => closing.WaitAsync(exchange.Deadline));
+        var beforeHeartbeat = AssertPair(error, heartbeat);
+        var canceled = Assert.IsInstanceOfType<AggregateException>(AssertPair(beforeHeartbeat, close));
+        CollectionAssert.AreEqual(new Exception[] { callback }, canceled.InnerExceptions);
+        Assert.AreSame(error, await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline)));
+        Assert.AreSame(error, await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        exchange.AssertClosedOnce();
+    }
+
+    private static Exception AssertPair(Exception? error, Exception last)
+    {
+        var pair = Assert.IsInstanceOfType<AggregateException>(error);
+        Assert.HasCount(2, pair.InnerExceptions);
+        Assert.AreSame(last, pair.InnerExceptions[1]);
+        return pair.InnerExceptions[0];
     }
 
     [TestMethod]
@@ -287,6 +511,34 @@ public sealed class WebSocketShutdownTests
             exchange.Request.WaitAsync(exchange.Deadline));
         Assert.AreSame(failure, error.InnerException);
         Assert.AreSame(error, await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() =>
+            exchange.Push.WaitAsync(exchange.Deadline)));
+        Assert.AreEqual(1, connection.CloseCount);
+        Assert.AreEqual(1, connection.DisposeCount);
+        Assert.AreEqual(1, connection.SendCount);
+    }
+
+    [TestMethod]
+    public async Task ListenerFailurePrecedesCloseAndUnhandledHeartbeatFailures()
+    {
+        await using var exchange = new PendingExchange(holdBackgroundTasks: true);
+        await exchange.WaitUntilReadyAsync();
+        var connection = exchange.Connection;
+        var listener = new IOException("listener");
+        var close = new WebSocketException();
+        var heartbeat = new TiebaProtocolException("heartbeat");
+
+        connection.Receive.SetException(listener);
+        Assert.AreEqual(WebSocketCloseStatus.InternalServerError,
+            await connection.Closing.Task.WaitAsync(exchange.Deadline));
+        connection.Heartbeat.SetException(heartbeat);
+        connection.Close.SetException(close);
+        await connection.Disposed.Task.WaitAsync(exchange.Deadline);
+
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            exchange.Request.WaitAsync(exchange.Deadline));
+        var trigger = AssertPair(AssertPair(error, heartbeat), close);
+        Assert.AreSame(listener, Assert.IsInstanceOfType<TiebaWebSocketConnectionLostException>(trigger).InnerException);
+        Assert.AreSame(error, await Assert.ThrowsExactlyAsync<AggregateException>(() =>
             exchange.Push.WaitAsync(exchange.Deadline)));
         Assert.AreEqual(1, connection.CloseCount);
         Assert.AreEqual(1, connection.DisposeCount);
@@ -335,7 +587,7 @@ public sealed class WebSocketShutdownTests
         private readonly CancellationTokenSource _deadline = new(Timeout);
         private readonly CancellationTokenSource _caller = new();
         private readonly IAsyncEnumerator<WSRes> _reader;
-        internal CancellationTokenSource PushCaller { get; } = new();
+        private readonly CancellationTokenSource _pushCaller = new();
         internal ControlledWebSocketConnection Connection { get; }
         internal TiebaWebSocketEngine Engine { get; }
         internal Task<WSRes> Request { get; }
@@ -348,7 +600,7 @@ public sealed class WebSocketShutdownTests
             Engine = new TiebaWebSocketEngine(() => null, new(), new(), Connection, TiebaWebSocketOptions.Default,
                 Connection);
             Request = Engine.SendAsync(42, [1], cancellationToken: _caller.Token);
-            _reader = Engine.ListenAsync(PushCaller.Token).GetAsyncEnumerator();
+            _reader = Engine.ListenAsync(_pushCaller.Token).GetAsyncEnumerator();
             Push = _reader.MoveNextAsync().AsTask();
         }
 
@@ -358,6 +610,19 @@ public sealed class WebSocketShutdownTests
                 .WaitAsync(Deadline);
             Assert.IsFalse(Request.IsCompleted);
             Assert.IsFalse(Push.IsCompleted);
+        }
+
+        internal void AssertClosedOnce(int expectedSends = 1)
+        {
+            Assert.AreEqual(1, Connection.CloseCount);
+            Assert.AreEqual(1, Connection.DisposeCount);
+            Assert.AreEqual(expectedSends, Connection.SendCount);
+        }
+
+        internal async Task AssertDisconnectedAsync()
+        {
+            Assert.IsFalse(await Push.WaitAsync(Deadline));
+            await Assert.ThrowsExactlyAsync<TiebaWebSocketConnectionLostException>(() => Request.WaitAsync(Deadline));
         }
 
         internal async Task CancelRequestAsync()
@@ -372,12 +637,11 @@ public sealed class WebSocketShutdownTests
             try
             {
                 _caller.Cancel();
-                PushCaller.Cancel();
+                _pushCaller.Cancel();
                 Connection.Close.TrySetResult();
                 Connection.Receive.TrySetCanceled();
                 Connection.Heartbeat.TrySetCanceled();
                 Engine.Dispose();
-                if (Connection.DisposeCount == 0) Connection.Dispose();
 
                 // 正文已逐个断言终态。清理只等待两个读取者退出，不能重复抛出预期故障或取消。
                 var readers = Task.WhenAll(Request, Push);
@@ -387,7 +651,7 @@ public sealed class WebSocketShutdownTests
             }
             finally
             {
-                PushCaller.Dispose();
+                _pushCaller.Dispose();
                 _caller.Dispose();
                 _deadline.Dispose();
             }

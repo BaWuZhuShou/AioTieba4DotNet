@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using Google.Protobuf;
@@ -389,51 +390,87 @@ internal sealed class TiebaWebSocketEngine(
         if (!connection.TryBeginShutdown()) return;
 
         ClearCurrentConnection(connection);
-        await connection.LifetimeSource.CancelAsync();
+        var propagateFailure = graceful;
+        try
+        {
+            await connection.LifetimeSource.CancelAsync();
+        }
+        catch (Exception exception)
+        {
+            failure = CombineFailures(failure, exception);
+            propagateFailure = true;
+        }
 
-        var combinedFailure = failure;
-
+        OperationCanceledException? cancellation = null;
         try
         {
             var closeStatus = graceful ? WebSocketCloseStatus.NormalClosure : WebSocketCloseStatus.InternalServerError;
             var description = graceful ? "Closing" : "Connection failure";
             await connection.Connection.CloseAsync(closeStatus, description, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
         {
-            throw;
+            cancellation = exception;
         }
-        catch (WebSocketException closeException)
+        catch (Exception exception)
         {
-            combinedFailure = CombineFailures(combinedFailure, closeException);
-        }
-        catch (IOException closeException)
-        {
-            combinedFailure = CombineFailures(combinedFailure, closeException);
-        }
-        catch (ObjectDisposedException closeException)
-        {
-            combinedFailure = CombineFailures(combinedFailure, closeException);
-        }
-        catch (InvalidOperationException closeException)
-        {
-            combinedFailure = CombineFailures(combinedFailure, closeException);
+            failure = CombineFailures(failure, exception);
+            if (exception is not (WebSocketException or IOException or InvalidOperationException))
+                propagateFailure = true;
         }
 
-        var listenFailure = await ObserveBackgroundTaskAsync(connection.ListenTask, connection.CancellationToken,
-            awaitListenTask).ConfigureAwait(false);
-        var heartbeatFailure = await ObserveBackgroundTaskAsync(connection.HeartbeatTask, connection.CancellationToken,
-            awaitHeartbeatTask).ConfigureAwait(false);
-        combinedFailure = CombineFailures(combinedFailure, listenFailure);
-        combinedFailure = CombineFailures(combinedFailure, heartbeatFailure);
+        var listener = await ObserveAsync(connection.ListenTask, awaitListenTask).ConfigureAwait(false);
+        var heartbeat = await ObserveAsync(connection.HeartbeatTask, awaitHeartbeatTask).ConfigureAwait(false);
+        Exception? WithBackgroundFailures(Exception? first) => CombineFailures(CombineFailures(first, listener), heartbeat);
 
-        connection.Router.FailPending(combinedFailure ?? new TiebaWebSocketConnectionLostException(
-            "The WebSocket connection closed before pending requests completed."));
-        connection.Router.Complete(combinedFailure);
+        // 关闭者的取消不属于请求和推送。只有终结失败时，才需向关闭者追加独立错误。
+        var readersFailure = WithBackgroundFailures(failure);
+        var callerFailure = cancellation == null
+            ? readersFailure
+            : WithBackgroundFailures(CombineFailures(cancellation, failure));
+        var cleanupFailed = false;
+        Finish(() => connection.Router.FailPending(readersFailure ?? new TiebaWebSocketConnectionLostException(
+            "The WebSocket connection closed before pending requests completed.")));
+        Finish(() => connection.Router.Complete(readersFailure));
+        Finish(connection.Dispose);
 
-        connection.Dispose();
+        if (cancellation != null)
+        {
+            if (!cleanupFailed && cancellation.CancellationToken == cancellationToken)
+                ExceptionDispatchInfo.Throw(cancellation);
+            throw new OperationCanceledException(cancellation.Message, cleanupFailed ? callerFailure : cancellation,
+                cancellationToken);
+        }
 
-        if (combinedFailure != null && graceful) throw combinedFailure;
+        if (propagateFailure && callerFailure != null) ExceptionDispatchInfo.Throw(callerFailure);
+
+        async Task<Exception?> ObserveAsync(Task? task, bool shouldAwait)
+        {
+            try
+            {
+                return await ObserveBackgroundTaskAsync(task, connection.CancellationToken, shouldAwait)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                propagateFailure = true;
+                return exception;
+            }
+        }
+
+        void Finish(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                callerFailure = CombineFailures(callerFailure, exception);
+                cleanupFailed = true;
+                propagateFailure = true;
+            }
+        }
     }
 
     internal static async Task<Exception?> ObserveBackgroundTaskAsync(Task? task, CancellationToken cancellationToken,
