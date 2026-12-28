@@ -3,17 +3,13 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using AioTieba4DotNet.Contracts;
-using AioTieba4DotNet.Internal;
 using AioTieba4DotNet.Models;
-using AioTieba4DotNet.Modules;
-using AioTieba4DotNet.Protocols;
 using AioTieba4DotNet.Session;
 using AioTieba4DotNet.Tests.Governance.Contracts;
-using AioTieba4DotNet.Transport;
-using AioTieba4DotNet.Transport.WebSockets;
 using Google.Protobuf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static AioTieba4DotNet.Tests.Governance.Behavior.Threads.ThreadReadFixtures;
+using static AioTieba4DotNet.Tests.Governance.Behavior.Users.UserTestFixture;
 
 namespace AioTieba4DotNet.Tests.Governance.Behavior.Users;
 
@@ -165,32 +161,14 @@ public sealed class UserRelationTests
                 MuteUser = { new UserMuteQueryResIdl.Types.DataRes.Types.MuteUser { UserId = 44, MuteTime = 55 } },
                 Page = new Page { CurrentPage = 4, HasPrev = 1 }
             }
-        }.ToByteArray();
-        var http = new RecordingHttpCore(response);
-        var ws = new RecordingWsCore(() =>
-        {
-            Assert.AreEqual(0, http.SendAppProtoCount);
-            if (mode == TiebaTransportMode.Auto)
-                throw new TiebaWebSocketUnavailableException("offline");
-            return CreateWsResponse(response);
-        });
-        var options = new TiebaOptions { Bduss = ValidBduss, TransportMode = mode };
-        using var session = new TiebaClientSession(options, http, ws);
+        };
 
-        var users = await CreateUsers(session).GetBlacklistOldAsync(4, 7);
+        var (users, bytes) = await CaptureAsync(mode, response, "/c/u/user/userMuteQuery", 303028,
+            module => module.GetBlacklistOldAsync(4, 7), authenticated: true);
 
         Assert.AreEqual(44L, users[0].UserId);
         Assert.AreEqual(55, users[0].UntilTime);
         Assert.AreEqual(4, users.Page.CurrentPage);
-        Assert.AreEqual(mode == TiebaTransportMode.Http ? 0 : 1, ws.SendCount);
-        Assert.AreEqual(mode == TiebaTransportMode.WebSocketOnly ? 0 : 1, http.SendAppProtoCount);
-        if (mode != TiebaTransportMode.Http)
-            Assert.AreEqual(303028, ws.LastCommand);
-        if (mode != TiebaTransportMode.WebSocketOnly)
-            Assert.AreEqual("/c/u/user/userMuteQuery?cmd=303028", http.LastUri?.PathAndQuery);
-        if (mode == TiebaTransportMode.Auto)
-            CollectionAssert.AreEqual(ws.LastWsData, http.LastAppProtoData);
-        var bytes = mode == TiebaTransportMode.WebSocketOnly ? ws.LastWsData : http.LastAppProtoData;
         var request = UserMuteQueryReqIdl.Parser.ParseFrom(bytes).Data;
         Assert.AreEqual(4u, request.Pn);
         Assert.AreEqual(7u, request.Rn);
@@ -306,11 +284,5 @@ public sealed class UserRelationTests
             Assert.IsTrue(task.IsCanceled);
         }
         transport.AssertComplete();
-    }
-
-    private static UserModule CreateUsers(TiebaClientSession session)
-    {
-        var dispatcher = new TiebaOperationDispatcher(session);
-        return new UserModule(new UserProtocol(dispatcher, new ForumIdentityResolver(dispatcher, new ForumInfoCache())));
     }
 }
