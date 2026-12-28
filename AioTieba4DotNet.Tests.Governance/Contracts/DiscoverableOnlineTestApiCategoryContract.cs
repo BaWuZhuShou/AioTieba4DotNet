@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -12,9 +13,9 @@ namespace AioTieba4DotNet.Tests.Governance.Contracts;
 [ExcludeFromCodeCoverage]
 public static class DiscoverableOnlineTestApiCategoryContract
 {
-    public static readonly DiscoverableOnlineTestApiCategoryUsage[] DiscoverableTests = LoadDiscoverableTests();
+    public static readonly ImmutableList<DiscoverableOnlineTestApiCategoryUsage> DiscoverableTests = LoadDiscoverableTests();
 
-    public static readonly string[] DiscoverableFirstClassApiCategories = BuildDiscoverableFirstClassApiCategories();
+    public static readonly ImmutableList<string> DiscoverableFirstClassApiCategories = BuildDiscoverableFirstClassApiCategories();
 
     public static DiscoverableOnlineTestApiCategoryUsage[] GetTestsForCategory(string category)
     {
@@ -26,9 +27,9 @@ public static class DiscoverableOnlineTestApiCategoryContract
         ];
     }
 
-    private static DiscoverableOnlineTestApiCategoryUsage[] LoadDiscoverableTests()
+    private static ImmutableList<DiscoverableOnlineTestApiCategoryUsage> LoadDiscoverableTests()
     {
-        var discoverableTests = new List<DiscoverableOnlineTestApiCategoryUsage>();
+        var discoverableTests = ImmutableList.CreateBuilder<DiscoverableOnlineTestApiCategoryUsage>();
 
         foreach (var projectName in OnlineTestProjectTopology.ScenarioProjectNames)
         {
@@ -39,7 +40,7 @@ public static class DiscoverableOnlineTestApiCategoryContract
                 foreach (var testMethod in testClass.GetMethods(BindingFlags.Instance | BindingFlags.Public)
                              .Where(IsDiscoverableTestMethod))
                 {
-                    var categories = ToDistinctArray(
+                    var categories = ToDistinctImmutableList(
                         classCategories.Concat(GetTestCategories(testMethod.GetCustomAttributes(inherit: false))));
 
                     discoverableTests.Add(new DiscoverableOnlineTestApiCategoryUsage(
@@ -51,12 +52,12 @@ public static class DiscoverableOnlineTestApiCategoryContract
             }
         }
 
-        return [.. discoverableTests];
+        return discoverableTests.ToImmutable();
     }
 
-    private static string[] BuildDiscoverableFirstClassApiCategories()
+    private static ImmutableList<string> BuildDiscoverableFirstClassApiCategories()
     {
-        return ToDistinctArray(DiscoverableTests.SelectMany(static test => test.Categories)
+        return ToDistinctImmutableList(DiscoverableTests.SelectMany(static test => test.Categories)
             .Where(OnlineTestApiCategories.IsWellFormedFirstClassCategory));
     }
 
@@ -93,18 +94,18 @@ public static class DiscoverableOnlineTestApiCategoryContract
                && method.GetCustomAttributes(inherit: false).Any(static attribute => attribute is TestMethodAttribute);
     }
 
-    private static string[] GetTestCategories(IEnumerable<object> attributes)
+    private static ImmutableList<string> GetTestCategories(IEnumerable<object> attributes)
     {
-        return ToDistinctArray(
+        return ToDistinctImmutableList(
             attributes
                 .OfType<TestCategoryAttribute>()
                 .SelectMany(static attribute => attribute.TestCategories)
                 .Where(static category => !string.IsNullOrWhiteSpace(category)));
     }
 
-    private static string[] ToDistinctArray(IEnumerable<string> values)
+    private static ImmutableList<string> ToDistinctImmutableList(IEnumerable<string> values)
     {
-        var result = new List<string>();
+        var result = ImmutableList.CreateBuilder<string>();
         HashSet<string> seen = [with(StringComparer.Ordinal)];
 
         foreach (var value in values)
@@ -113,7 +114,7 @@ public static class DiscoverableOnlineTestApiCategoryContract
                 result.Add(value);
         }
 
-        return [.. result];
+        return result.ToImmutable();
     }
 }
 
@@ -122,7 +123,7 @@ public readonly record struct DiscoverableOnlineTestApiCategoryUsage(
     string ProjectName,
     Type TestClass,
     MethodInfo TestMethod,
-    string[] Categories)
+    ImmutableList<string> Categories)
 {
     public string DisplayName => $"{ProjectName}:{TestClass.FullName}.{TestMethod.Name}";
 }

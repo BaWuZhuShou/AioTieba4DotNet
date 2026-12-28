@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AioTieba4DotNet.Tests.Platform.Contracts;
@@ -105,6 +106,16 @@ public sealed class OnlineArchitectureContractTests
         var assemblies = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests
             .Select(test => test.TestClass.Assembly.Location).Distinct().ToArray();
         CollectionAssert.AreEqual(targets, assemblies);
+    }
+
+    [TestMethod]
+    public void DiscoveredScenarioCategoriesRejectElementReplacement()
+    {
+        var test = DiscoverableOnlineTestApiCategoryContract.DiscoverableTests[0];
+        IList<string> categories = test.Categories;
+        var originalCategory = categories[0];
+
+        Assert.ThrowsExactly<NotSupportedException>(() => categories[0] = originalCategory, test.DisplayName);
     }
 
     [TestMethod]

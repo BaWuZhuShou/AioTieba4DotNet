@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -50,11 +51,11 @@ public static class PublicApiCoverageMatrixContract
         DeferredWithRationaleDisposition
     ];
 
-    public static readonly PublicApiCoverageMatrixRow[] Rows = LoadRows();
+    public static readonly ImmutableList<PublicApiCoverageMatrixRow> Rows = LoadRows();
 
-    public static readonly string[] AllowedFirstClassApiCategories = BuildAllowedFirstClassApiCategories();
+    public static readonly ImmutableList<string> AllowedFirstClassApiCategories = BuildAllowedFirstClassApiCategories();
 
-    public static readonly string[] ClaimedFirstClassApiCategories = BuildClaimedFirstClassApiCategories();
+    public static readonly ImmutableList<string> ClaimedFirstClassApiCategories = BuildClaimedFirstClassApiCategories();
 
     public static string GetMatrixPath()
     {
@@ -149,14 +150,14 @@ public static class PublicApiCoverageMatrixContract
         return ToDistinctArray(parsedCategories.Where(category => string.Equals(category, expectedCategory, StringComparison.Ordinal)));
     }
 
-    private static PublicApiCoverageMatrixRow[] LoadRows()
+    private static ImmutableList<PublicApiCoverageMatrixRow> LoadRows()
     {
         var matrixPath = GetMatrixPath();
         if (!File.Exists(matrixPath))
             throw new FileNotFoundException($"Public API coverage matrix not found at '{matrixPath}'.", matrixPath);
 
         var lines = File.ReadAllLines(matrixPath);
-        var rows = new List<PublicApiCoverageMatrixRow>();
+        var rows = ImmutableList.CreateBuilder<PublicApiCoverageMatrixRow>();
 
         for (var index = 0; index < lines.Length; index++)
         {
@@ -181,7 +182,7 @@ public static class PublicApiCoverageMatrixContract
             throw new InvalidOperationException(
                 $"Matrix '{matrixPath}' did not yield any data rows using the canonical table header at line 1 or later.");
 
-        return [.. rows];
+        return rows.ToImmutable();
     }
 
     private static PublicApiCoverageMatrixRow ParseRow(string line, int lineNumber)
@@ -217,9 +218,9 @@ public static class PublicApiCoverageMatrixContract
             cells[8]);
     }
 
-    private static string[] BuildAllowedFirstClassApiCategories()
+    private static ImmutableList<string> BuildAllowedFirstClassApiCategories()
     {
-        var categories = new List<string>();
+        var categories = ImmutableList.CreateBuilder<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var row in Rows)
@@ -232,12 +233,12 @@ public static class PublicApiCoverageMatrixContract
                 categories.Add(category);
         }
 
-        return [.. categories];
+        return categories.ToImmutable();
     }
 
-    private static string[] BuildClaimedFirstClassApiCategories()
+    private static ImmutableList<string> BuildClaimedFirstClassApiCategories()
     {
-        var categories = new List<string>();
+        var categories = ImmutableList.CreateBuilder<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var row in Rows)
@@ -249,7 +250,7 @@ public static class PublicApiCoverageMatrixContract
             }
         }
 
-        return [.. categories];
+        return categories.ToImmutable();
     }
 
     private static string[] ToDistinctArray(IEnumerable<string> values)
