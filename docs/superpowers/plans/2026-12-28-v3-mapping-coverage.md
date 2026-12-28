@@ -60,7 +60,7 @@ git commit -m "$subject" -- "${files[@]}" && git status --porcelain -uall
 - Consumes: `VoteInfo? VoteInfoMapper.FromTbData(PollInfo? voteInfo)`、`Containers<T>(IEnumerable<T>? collection)`。
 - Produces: 共享用户、列表、投票、登录映射的输入矩阵。
 
-- [ ] **1. EmptyPollHasNoVoteAndValidOptionsKeepOrder 比较无题、空题和多项投票**
+- [x] **1. EmptyPollHasNoVoteAndValidOptionsKeepOrder 比较无题、空题和多项投票**
 
 ```csharp
 Assert.IsNull(VoteInfoMapper.FromTbData(new PollInfo()));
@@ -68,13 +68,13 @@ Assert.IsTrue(vote.IsMulti);
 CollectionAssert.AreEqual(new[] { "甲", "乙" }, optionTexts);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 对照 protobuf 缺字段、空串、显式有效值和 JSON 空对象。校验显示名、相等性、哈希、登录载荷、投票格式和两种枚举器。用生成属性的约束及序列化往返证明手写层简化。
+- [x] **3. 完成本项行为验证。** 对照 protobuf 缺字段、空串、显式有效值和 JSON 空对象。校验显示名、相等性、哈希、登录载荷、投票格式和两种枚举器。用生成属性的约束及序列化往返证明手写层简化。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 锁定共享模型投票和登录映射'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 锁定共享模型投票和登录映射'`
 
 ### Task 2: 内容与消息
 
@@ -86,7 +86,7 @@ CollectionAssert.AreEqual(new[] { "甲", "乙" }, optionTexts);
 - Consumes: `WsNotify WsNotifyMapper.FromTbData(PushNotifyResIdl.Types.PusherMsg data)`、`Dictionary<string, object> FragText.ToDict()`。
 - Produces: 覆盖片段导出、格式化、索引与消息未知值语义。
 
-- [ ] **1. UnknownMessageKeepsRawType 与 MixedContentKeepsOrdinal 核对原始值**
+- [x] **1. UnknownMessageKeepsRawType 与 MixedContentKeepsOrdinal 核对原始值**
 
 ```csharp
 Assert.AreEqual(99999, message.MsgType);
@@ -95,13 +95,13 @@ Assert.AreEqual("0", new FragText().ToDict()["type"]);
 Assert.AreEqual(0L, malformedTime.CreateTime);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 逐类验证文本、提及、图片、视频、语音和未知碎片的字段与输出。保留既有分类与编号。对无调用的私有 SetFragsIndex 单独核查，记录入口、差分和删除依据。
+- [x] **3. 完成本项行为验证。** 逐类验证文本、提及、图片、视频、语音和未知碎片的字段与输出。保留既有分类与编号。对无调用的私有 SetFragsIndex 单独核查，记录入口、差分和删除依据。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 固定内容片段与消息类型的消费行为'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 固定内容片段与消息类型的消费行为'`
 
 ### Task 3: 图片尺寸与编码边界
 
@@ -113,7 +113,7 @@ Assert.AreEqual(0L, malformedTime.CreateTime);
 - Consumes: `ForumImage ToImage(byte[] data, string? contentType)`、`ForumImageBytes ToBytes(byte[] data, string? contentType)`。
 - Produces: PNG、BMP、JPEG 的合成头部与公开 `IsEmpty` 断言。
 
-- [ ] **1. TruncatedHeadersAndInvalidDimensionsAreEmpty 校验字节和尺寸**
+- [x] **1. TruncatedHeadersAndInvalidDimensionsAreEmpty 校验字节和尺寸**
 
 ```csharp
 Assert.IsTrue(truncated.IsEmpty);
@@ -121,13 +121,13 @@ Assert.IsTrue(new ForumImage { Data = [1], Width = 1, Height = 0 }.IsEmpty);
 Assert.AreEqual(17, valid.Width);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping|FullyQualifiedName~ForumMediaTests"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping|FullyQualifiedName~ForumMediaTests"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖三种格式的大小写、短头、错误标记、段边界、正负和零尺寸、JPEG 不同 SOF 与无支持格式。核实返回 true 的宽高约束和 ParseFormat 输出集合，先差分再简化冗余判断，保留外部模型的防御检查。
+- [x] **3. 完成本项行为验证。** 覆盖三种格式的大小写、短头、错误标记、段边界、正负和零尺寸、JPEG 不同 SOF 与无支持格式。核实返回 true 的宽高约束和 ParseFormat 输出集合，先差分再简化冗余判断，保留外部模型的防御检查。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖图片格式解析及无效尺寸'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖图片格式解析及无效尺寸'`
 
 ### Task 4: 贴吧、排行与分页
 
@@ -139,7 +139,7 @@ Assert.AreEqual(17, valid.Width);
 - Consumes: `LastReplyers LastReplyersMapper.FromTbData(FrsPageResIdl4lp.Types.DataRes data)`、`ExactSearches ExactSearchesMapper.FromTbData(JObject data)`。
 - Produces: 吧列表、搜索、分页、名称及统计样本。
 
-- [ ] **1. MissingPageDiffersFromZeroPage 固定可空比较的旧语义**
+- [x] **1. MissingPageDiffersFromZeroPage 固定可空比较的旧语义**
 
 ```csharp
 Assert.IsTrue(missing.Page.HasMore);
@@ -147,13 +147,13 @@ Assert.IsTrue(missing.Page.HasPrevious);
 Assert.IsFalse(explicitZero.Page.HasMore);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖无页、空页和实页、名称显示与头像归一、排名、统计字段不足、空搜索、关注列表版本差异、发帖人和回复人的身份。检查集合枚举与模型属性。
+- [x] **3. 完成本项行为验证。** 覆盖无页、空页和实页、名称显示与头像归一、排名、统计字段不足、空搜索、关注列表版本差异、发帖人和回复人的身份。检查集合枚举与模型属性。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖贴吧搜索统计和分页模型'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖贴吧搜索统计和分页模型'`
 
 ### Task 5: 吧务权限、申诉和日志
 
@@ -165,7 +165,7 @@ Assert.IsFalse(explicitZero.Page.HasMore);
 - Consumes: `Appeals AppealsMapper.FromTbData(JObject data)`、`BawuInfo BawuInfoMapper.FromTbData(GetBawuInfoResIdl.Types.DataRes data)`。
 - Produces: 合成 HTML、JSON 和 protobuf 三种来源互相独立。
 
-- [ ] **1. AppealDisplayUsesNicknameThenUser 与 IncompleteLogRowIsHandled 验证回退**
+- [x] **1. AppealDisplayUsesNicknameThenUser 与 IncompleteLogRowIsHandled 验证回退**
 
 ```csharp
 Assert.AreEqual("昵称", new Appeal { NickName = "昵称", UserName = "账号" }.ShowName);
@@ -173,13 +173,13 @@ Assert.AreEqual("账号", new Appeal { UserName = "账号" }.ShowName);
 Assert.AreEqual(0, emptyList.Count);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 核对缺列、HTML 实体、时间与标志位、角色与权限、重复角色、空名单、已封禁和申诉的兼容表示。分别检查 has_more 数字、布尔和缺失形式。
+- [x] **3. 完成本项行为验证。** 核对缺列、HTML 实体、时间与标志位、角色与权限、重复角色、空名单、已封禁和申诉的兼容表示。分别检查 has_more 数字、布尔和缺失形式。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖吧务日志权限和申诉模型'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 覆盖吧务日志权限和申诉模型'`
 
 ### Task 6: 主题与恢复
 
@@ -191,7 +191,7 @@ Assert.AreEqual(0, emptyList.Count);
 - Consumes: `TabMap TabMapMapper.FromTbData(SearchPostForumResIdl.Types.DataRes? data)`、`RecoverInfo RecoverInfoMapper.FromTbData(JObject? data)`。
 - Produces: 主题、帖子、评论、恢复与分区模型的可观察断言。
 
-- [ ] **1. AbsentParentDiffersFromEmptyTabsAndDuplicateNames 检查缺父消息、空列表和重复名**
+- [x] **1. AbsentParentDiffersFromEmptyTabsAndDuplicateNames 检查缺父消息、空列表和重复名**
 
 ```csharp
 Assert.AreEqual(0, TabMapMapper.FromTbData(null).Count);
@@ -200,13 +200,13 @@ Assert.IsFalse(tabs.ContainsKey("其他"));
 Assert.IsEmpty(RecoverInfoMapper.FromTbData(null).Text);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 覆盖楼层、评论有无、分享、分页、头像、分区字典的大小写与枚举、恢复贴正文与标题、作者、空输入。区分可缺失的父对象和生成只读集合。核查空值、边界与异常等价。
+- [x] **3. 完成本项行为验证。** 覆盖楼层、评论有无、分享、分页、头像、分区字典的大小写与枚举、恢复贴正文与标题、作者、空输入。区分可缺失的父对象和生成只读集合。核查空值、边界与异常等价。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 补齐主题评论分区和回收站映射'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 补齐主题评论分区和回收站映射'`
 
 ### Task 7: 用户资料与等级
 
@@ -218,7 +218,7 @@ Assert.IsEmpty(RecoverInfoMapper.FromTbData(null).Text);
 - Consumes: `UserForumInfo UserForumInfoMapper.FromTbData(JObject data)` 与资料入口的各个用户映射器。
 - Produces: 资料来源独立的空值、等级、头像和回退断言。
 
-- [ ] **1. MissingForumParentAndExplicitFieldsMapIndependently 按缺父对象、空对象、完整对象和允许空值分组**
+- [x] **1. MissingForumParentAndExplicitFieldsMapIndependently 按缺父对象、空对象、完整对象和允许空值分组**
 
 ```csharp
 Assert.IsFalse(empty.IsFollow);
@@ -227,13 +227,13 @@ Assert.AreEqual(17, full.FollowDays);
 Assert.AreEqual(3, full.SignDays);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 对比各来源资料和头像字段，逐个核查未命中的空值路径。保留 JSON 缺字段与显式空字段差别。只对已证明非空的生成属性作等价精简。
+- [x] **3. 完成本项行为验证。** 对比各来源资料和头像字段，逐个核查未命中的空值路径。保留 JSON 缺字段与显式空字段差别。只对已证明非空的生成属性作等价精简。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 区分用户资料来源与贴吧等级字段边界'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 区分用户资料来源与贴吧等级字段边界'`
 
 ### Task 8: 通知、用户列表与内容
 
@@ -245,7 +245,7 @@ Assert.AreEqual(3, full.SignDays);
 - Consumes: `RankUsers RankUsersMapper.FromHtml(string body)`、`ReplyMessages ReplyMessagesMapper.FromTbData(ReplyMeResIdl.Types.DataRes data)`。
 - Produces: 排名、提及、回复、名单、个人内容和资料公开模型的余项全部核清。
 
-- [ ] **1. IncompleteRankRowsAreSkippedAndNamesDecoded 对比空表与多行数据**
+- [x] **1. IncompleteRankRowsAreSkippedAndNamesDecoded 对比空表与多行数据**
 
 ```csharp
 Assert.AreEqual(0, RankUsersMapper.FromHtml("").Count);
@@ -253,13 +253,13 @@ Assert.AreEqual(2, validUsers.Count);
 Assert.AreEqual(1, filteredUsers.Count);
 ```
 
-- [ ] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
+- [x] **2. 核实起点。** 运行 `dotnet test "$G" -c Release --no-restore --filter "FullyQualifiedName~Behavior.Mapping"`。对照现存缺口和反例，确认断言能识别对应分支的错误。
 
-- [ ] **3. 完成本项行为验证。** 用合法与不完整 HTML 比较行筛选和实体还原。验证通知内容、空分页、用户内容集合及派生属性和错误映射。汇总所有手写文件的剩余缺口，逐一回到归属任务。
+- [x] **3. 完成本项行为验证。** 用合法与不完整 HTML 比较行筛选和实体还原。验证通知内容、空分页、用户内容集合及派生属性和错误映射。汇总所有手写文件的剩余缺口，逐一回到归属任务。
 
-- [ ] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
+- [x] **4. 复验。** 同一筛选全通过，核查新报告中本项的命中与分母变化，对剩余位置追到源码，交给明确的后续任务或在本项补齐。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 复核用户活动列表和排名输出'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='test: 复核用户活动列表和排名输出'`
 
 ### Task 9: 两轮独立验收和证据
 
@@ -271,7 +271,7 @@ Assert.AreEqual(1, filteredUsers.Count);
 - Consumes: [仓库门槛](../../../Directory.Build.targets) 和 `CoverageReport.Read(Stream cobertura, Stream json)`，主会话提供最终源码提交及独立构建目录。
 - Produces: 本计划新增「最终验收」一节，记录每轮提交、平台、分母、结果和差异。只提交验收文档。
 
-- [ ] **1. 核对原始命中数并用单个分支丢失的副本验证拒绝不一致**
+- [x] **1. 核对原始命中数并用单个分支丢失的副本验证拒绝不一致**
 
 ```csharp
 Assert.IsTrue(counts.Lines > 0 && counts.Branches > 0);
@@ -279,13 +279,13 @@ Assert.AreEqual(counts.Lines, counts.HitLines);
 Assert.AreEqual(counts.Branches, counts.HitBranches);
 ```
 
-- [ ] **2. 核实起点。** 对每轮采集运行下列指定报告的命令。真实 XML 与 JSON 应通过，改坏副本必须失败。
+- [x] **2. 核实起点。** 对每轮采集运行下列指定报告的命令。真实 XML 与 JSON 应通过，改坏副本必须失败。
 
-- [ ] **3. 完成本项行为验证。** 仅在被测副本或验证工具执行上述等值判断，不改生产和仓库门槛。复验下文清单。任何遗漏都要回归所属实现与审查，重新锁定代码提交再采集。
+- [x] **3. 完成本项行为验证。** 仅在被测副本或验证工具执行上述等值判断，不改生产和仓库门槛。复验下文清单。任何遗漏都要回归所属实现与审查，重新锁定代码提交再采集。
 
-- [ ] **4. 复验。** 同一筛选全通过，两轮行与分支各自的原始缺口均为零，两个门槛均退出 0，复核报告与源码一致。
+- [x] **4. 复验。** 同一筛选全通过，两轮行与分支各自的原始缺口均为零，两个门槛均退出 0，复核报告与源码一致。
 
-- [ ] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='docs: 记录 WebSocket 修复与双百分百覆盖率验收'`
+- [x] **5. 主会话核验并提交，独立审查通过后完成本项。** `subject='docs: 记录 WebSocket 修复与双百分百覆盖率验收'`
 
 ## 验收命令与判据
 
